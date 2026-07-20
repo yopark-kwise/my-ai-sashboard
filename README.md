@@ -42,6 +42,17 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
 
+How to create a new repo in gitHub
+https://github.com/new
+add repostitory name
+
+https://github.com/yopark-kwise/my-ai-sashboard
+origin  https://github.com/yopark-kwise/my-ai-sashboard.git (fetch)
+origin  https://github.com/yopark-kwise/my-ai-sashboard.git (push)
+
+Local folder: young-ai-dashboard
+GitHub repository: my-ai-sashboard
+
 young-ai-dashboard/
 │
 ├── .env.local                  ← OpenAI API key (created)
