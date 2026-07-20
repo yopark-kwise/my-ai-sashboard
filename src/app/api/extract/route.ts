@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import PDFParser from "pdf2json";
 
 export const runtime = "nodejs";
 
@@ -17,31 +17,39 @@ export async function POST(req: NextRequest) {
       filename
     );
 
-    console.log("Reading file:", filePath);
+    console.log("Reading PDF:", filePath);
 
     const buffer = await fs.readFile(filePath);
 
-    const pdf = await pdfjsLib.getDocument({
-      data: buffer,
-    }).promise;
+    const text = await new Promise<string>((resolve, reject) => {
+      const pdfParser = new PDFParser();
 
-    let text = "";
+      pdfParser.on("pdfParser_dataError", (errData: any) => {
+        reject(errData.parserError);
+      });
 
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-      const page = await pdf.getPage(pageNumber);
+      pdfParser.on("pdfParser_dataReady", (pdfData: any) => {
+        let extractedText = "";
 
-      const content = await page.getTextContent();
+        for (const page of pdfData.Pages) {
+          for (const textItem of page.Texts) {
+            if (textItem.R) {
+              extractedText += textItem.R[0].T + " ";
+            }
+          }
+          extractedText += "\n";
+        }
 
-      const pageText = content.items
-        .map((item: any) => item.str)
-        .join(" ");
+        resolve(extractedText);
+      });
 
-      text += pageText + "\n";
-    }
+      pdfParser.parseBuffer(buffer);
+    });
+
+    console.log("Extracted characters:", text.length);
 
     return NextResponse.json({
       success: true,
-      pages: pdf.numPages,
       text,
     });
 

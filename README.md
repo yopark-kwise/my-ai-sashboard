@@ -1,10 +1,16 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
+Create a folder: mkdir src\app\api\summary
+Create a file: New-Item src\app\api\summary\route.ts
 
 First, run the development server:
 
 ```bash
+$env:Path += ";C:\Program Files\nodejs"
+node -v
+npm -v 
+
 npm run dev
 # or
 yarn dev
@@ -34,3 +40,68 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+
+young-ai-dashboard/
+│
+├── .env.local                  ← OpenAI API key (created)
+│
+├── package.json
+├── next.config.ts
+├── tsconfig.json
+│
+├── uploads/                    ← uploaded PDFs saved here
+│
+├── src/
+│   ├── app/
+│   │
+│   │── page.tsx                ← Home page
+│   │
+│   │── lecture-studio/
+│   │   └── page.tsx            ← Main Lecture Studio UI
+│   │
+│   │── api/
+│   │   │
+│   │   ├── upload/
+│   │   │   └── route.ts        ← Save uploaded PDF
+│   │   │
+│   │   ├── extract/
+│   │   │   └── route.ts        ← Extract text from PDF
+│   │   │
+│   │   └── summary/
+│   │       └── route.ts        ← Call OpenAI (currently blocked by API quota)
+│   │
+│   └── ...
+│
+├── public/
+│
+├── node_modules/
+│
+└── ...
+
+
+Lecture Studio
+    │
+    ├── Upload Paper
+    │
+    ├── Presentation Settings
+    │      ├── Slides
+    │      ├── Audience
+    │      └── Voice
+    │
+    ├── Upload Test
+    │
+    ├── Extract Test
+    │
+    └── Extracted PDF Text
+
+Browser (http://localhost:3000/lecture-studio)
+    │
+    ▼
+/api/extract
+    │
+    ▼
+pdf-parse
+    │
+    ▼
+Extracted text
