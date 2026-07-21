@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
+import pdfParse from "pdf-parse";
 
 export async function POST(request: Request) {
   try {
@@ -19,32 +20,63 @@ export async function POST(request: Request) {
       );
     }
 
-    // Convert File to Buffer
+
+    // Convert File to Uint8Array
     const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
+    const uint8Array = new Uint8Array(bytes);
 
-    // Create uploads folder
-    const uploadDir = path.join(process.cwd(), "uploads");
-
-    await mkdir(uploadDir, { recursive: true });
 
     // Save file
-    const filePath = path.join(uploadDir, file.name);
+    const uploadDir = path.join(
+      process.cwd(),
+      "uploads"
+    );
 
-    await writeFile(filePath, buffer);
+    await mkdir(uploadDir, {
+      recursive: true,
+    });
 
-    console.log("Saved file:", filePath);
+
+    const filePath = path.join(
+      uploadDir,
+      file.name
+    );
+
+
+    await writeFile(
+      filePath,
+      Buffer.from(uint8Array)
+    );
+
+
+    console.log(
+      "Saved file:",
+      filePath
+    );
+
+    let text = "";
+
+    console.log(
+      "Extracted text length:",
+      text.length
+    );
+
 
     return NextResponse.json({
       success: true,
       filename: file.name,
       size: file.size,
       type: file.type,
-      path: filePath,
+      text,
     });
 
+
   } catch (error) {
-    console.error("Upload error:", error);
+
+    console.error(
+      "Upload error:",
+      error
+    );
 
     return NextResponse.json(
       {
