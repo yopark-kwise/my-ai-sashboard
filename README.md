@@ -7,6 +7,9 @@ Create a file: New-Item src\app\api\summary\route.ts
 First, run the development server:
 
 ```bash
+python: how to get (.venv) 1. ctrl+shirt+P 2. Python: Select Interpreter 3. .venv\Scripts\python.exe
+(.venv) PS ...\young-ai-dashboard> python -m uvicorn python.forecast_api:app --reload --port 8000
+(.venv) deactivate 
 $env:Path += ";C:\Program Files\nodejs"
 node -v
 npm -v 
@@ -69,7 +72,7 @@ young-ai-dashboard/
 │   │── page.tsx                ← Home page
 │   │
 │   │── lecture-studio/
-│   │   └── page.tsx            ← Main Lecture Studio UI
+│   │   └── page.tsx            ← Main Research Studio UI
 │   │
 │   │── api/
 │   │   │
@@ -91,7 +94,7 @@ young-ai-dashboard/
 └── ...
 
 
-Lecture Studio
+Research Studio
     │
     ├── Upload Paper
     │

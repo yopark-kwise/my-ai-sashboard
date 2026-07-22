@@ -7,14 +7,21 @@ export default function Sidebar() {
 
       <nav className="space-y-3">
         <a className="block hover:bg-gray-700 p-2 rounded">
-          Dashboard
+          Home
         </a>
 
         <a
           href="/lecture-studio"
           className="block hover:bg-gray-700 p-2 rounded"
         >
-          Lecture Studio
+          Research Studio
+        </a>
+
+        <a
+          href="/forecast-story-studio"
+          className="block hover:bg-gray-700 p-2 rounded"
+        >
+          Forecast Story Studio
         </a>
 
         <a className="block hover:bg-gray-700 p-2 rounded">
