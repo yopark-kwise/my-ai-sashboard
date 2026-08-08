@@ -25,6 +25,13 @@ export default function Sidebar() {
         </a>
 
         <a
+          href="/ncma-studio"
+          className="block hover:bg-gray-700 p-2 rounded"
+        >
+          NCMA Studio
+        </a>
+
+        <a
           href="/docent-studio"
           className="block hover:bg-gray-700 p-2 rounded"
         >

@@ -27,11 +27,11 @@ export async function POST(request: Request) {
      * We give the AI the user's artwork information.
      *
      * The AI can use the title, artist, and NCMA link
-     * as evidence when creating the docent guide.
+     * as evidence when creating the ncma guide.
      */
 
     const prompt = `
-You are an expert museum docent and art historian.
+You are an expert museum ncma and art historian.
 
 Create a museum tour guide for this artwork.
 
@@ -51,7 +51,7 @@ IMPORTANT:
 - If an NCMA link is supplied, use the information from that link as the primary source.
 - Write for a general museum audience.
 - Make the tour interactive.
-- Keep the language natural enough for a docent to say aloud.
+- Keep the language natural enough for a ncma to say aloud.
 
 Return JSON with exactly these fields:
 
@@ -78,10 +78,10 @@ theme:
 A short theme such as "Power", "Beauty", "Identity", "Drama", "Mystery", or "Intelligence".
 
 introduction:
-A short spoken introduction for a docent.
+A short spoken introduction for a ncma.
 
 look:
-3 to 5 observation questions that make visitors look carefully at the artwork before the docent explains it.
+3 to 5 observation questions that make visitors look carefully at the artwork before the ncma explains it.
 
 discussion:
 A short discussion connecting what visitors see to the story, history, mythology, symbolism, or meaning of the artwork.
@@ -148,11 +148,11 @@ One memorable sentence or short paragraph that summarizes what visitors should r
     });
 
   } catch (error) {
-    console.error("Docent API error:", error);
+    console.error("ncma API error:", error);
 
     return Response.json(
       {
-        error: "Could not generate docent guide.",
+        error: "Could not generate ncma guide.",
       },
       { status: 500 }
     );
