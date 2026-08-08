@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 import StoryIdea from "@/components/ForecastStoryStudio/StoryIdea";
-import ForecastInput from "@/components/ForecastStoryStudio/ForecastInput";
 import ForecastResults from "@/components/ForecastStoryStudio/ForecastResults";
 import StoryEditor from "@/components/ForecastStoryStudio/StoryEditor";
 import CharacterCard from "@/components/ForecastStoryStudio/CharacterCard";
@@ -17,6 +16,9 @@ import { Character } from "@/lib/webtoon/types";
 import { ForecastResult } from "@/lib/forecast/types";
 
 export default function ForecastStoryStudio() {
+  const forecastApiBase =
+    process.env.NEXT_PUBLIC_FORECAST_API_BASE ||
+    "http://127.0.0.1:8000";
 
   // =====================================================
   // STEP CONTROL
@@ -100,8 +102,23 @@ export default function ForecastStoryStudio() {
       return;
     }
 
+    const trimmedIdea =
+      storyIdea.trim();
+
+    const suggestedTitle =
+      trimmedIdea
+        .split(/\s+/)
+        .slice(0, 6)
+        .join(" ");
+
+    setTitle(
+      suggestedTitle
+        ? `Forecast Story: ${suggestedTitle}`
+        : "Forecast Story"
+    );
+
     setStory(
-      `This story explores ${storyIdea.trim()}. The journey begins by examining the data and discovering what the future may hold.`
+      `This story explores ${trimmedIdea}. The journey begins by examining the data and discovering what the future may hold.`
     );
 
 
@@ -169,7 +186,7 @@ export default function ForecastStoryStudio() {
       );
 
       const response = await fetch(
-        `http://127.0.0.1:8000/forecast?horizon=${horizon}`,
+        `${forecastApiBase}/forecast?horizon=${horizon}`,
         {
           method: "POST",
           body: formData,
@@ -261,6 +278,33 @@ export default function ForecastStoryStudio() {
       return;
     }
 
+    const firstPoint =
+      forecastResult.forecasts[0];
+
+    const lastPoint =
+      forecastResult.forecasts[
+        forecastResult.forecasts.length - 1
+      ];
+
+    const firstValue =
+      firstPoint?.forecast;
+
+    const lastValue =
+      lastPoint?.forecast;
+
+    const trendSummary =
+      typeof firstValue ===
+        "number" &&
+      typeof lastValue === "number"
+        ? lastValue >
+          firstValue
+          ? "an upward trend"
+          : lastValue <
+            firstValue
+          ? "a downward trend"
+          : "a stable trend"
+        : "a meaningful trend";
+
 
     setStory(
       `${story}
@@ -273,7 +317,7 @@ The selected forecasting model is ${forecastResult.model}. The model has an RMSE
         2
       )}%.
 
-The forecast suggests that future values will continue to develop over the coming months. This forecast becomes an important part of the story and helps visualize what may happen in the future.`
+The forecast suggests ${trendSummary} over the coming periods. This forecast becomes an important part of the story and helps visualize what may happen in the future.`
     );
 
 
@@ -780,7 +824,7 @@ The forecast suggests that future values will continue to develop over the comin
 
             <h2 className="text-xl font-bold">
 
-              4. Characters
+              5. Characters
 
             </h2>
 
