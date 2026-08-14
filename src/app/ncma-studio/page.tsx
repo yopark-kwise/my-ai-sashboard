@@ -1,426 +1,304 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import TourList from "@/components/ncmaStudio/TourList";
+import toursData from "@/data/ncma-tours/tours.json";
 
-type NCMAArtwork = {
+type Artwork = {
   id: string;
-  ncmaLink: string;
   title?: string;
   artist?: string;
-  imageUrl?: string;
+  ncmaLink?: string;
+};
+
+type Tour = {
+  id: string;
+  name: string;
+  description: string;
+  duration: number;
+  artworks: Artwork[];
 };
 
 export default function NCMAStudioPage() {
-  const router = useRouter();
+  const [tours, setTours] = useState<Tour[]>([]);
 
-  const [artworks, setArtworks] =
-    useState<NCMAArtwork[]>([]);
-
-  const [ncmaLink, setNcmaLink] =
-    useState("");
-
-  const [loading, setLoading] =
+  const [showNewTour, setShowNewTour] =
     useState(false);
 
-  /*
-   * Load saved NCMA artwork links
-   */
+  const [newTourName, setNewTourName] =
+    useState("");
+
+  const [newTourDescription, setNewTourDescription] =
+    useState("");
 
   useEffect(() => {
     const saved =
-      localStorage.getItem("ncmaArtworks");
+      localStorage.getItem("ncmaTours");
 
-    if (!saved) {
-      return;
-    }
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
 
-    try {
-      const parsed =
-        JSON.parse(saved);
-
-      if (Array.isArray(parsed)) {
-        setArtworks(parsed);
+        if (Array.isArray(parsed)) {
+          setTours(parsed);
+          return;
+        }
+      } catch {
+        // Use default tours below.
       }
-    } catch {
-      // Keep the page usable if saved data is bad.
-    }
-  }, []);
-
-  /*
-   * Add NCMA artwork link
-   */
-
-  async function addNCMAArtwork() {
-    const link =
-      ncmaLink.trim();
-
-    if (!link) {
-      alert(
-        "Please enter an NCMA artwork link."
-      );
-      return;
     }
 
-    /*
-     * Validate URL
-     */
+    const defaults: Tour[] =
+      toursData.map((tour) => ({
+        ...tour,
+        artworks: [],
+      }));
 
-    let url: URL;
-
-    try {
-      url = new URL(link);
-    } catch {
-      alert(
-        "Please enter a valid NCMA artwork link."
-      );
-      return;
-    }
-
-    /*
-     * Make sure this is an NCMA domain
-     */
-
-    const hostname =
-      url.hostname.toLowerCase();
-
-    const isNCMA =
-      hostname ===
-        "learn.ncartmuseum.org" ||
-      hostname ===
-        "ncartmuseum.org" ||
-      hostname.endsWith(
-        ".ncartmuseum.org"
-      );
-
-    if (!isNCMA) {
-      alert(
-        "Please enter an NCMA artwork link from ncartmuseum.org."
-      );
-      return;
-    }
-
-    /*
-     * Prevent duplicate links
-     */
-
-    const duplicate =
-      artworks.some(
-        (artwork) =>
-          artwork.ncmaLink === link
-      );
-
-    if (duplicate) {
-      alert(
-        "This NCMA artwork has already been added."
-      );
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      /*
-       * Ask our local NCMA API to read
-       * the NCMA webpage.
-       *
-       * This does NOT call OpenAI.
-       */
-
-      const response =
-        await fetch("/api/ncma", {
-          method: "POST",
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-          body: JSON.stringify({
-            ncmaLink: link,
-          }),
-        });
-
-      const result =
-        await response.json();
-
-      if (
-        !response.ok ||
-        !result.success ||
-        !result.ncma
-      ) {
-        alert(
-          "Could not read this NCMA artwork. Please try again."
-        );
-        return;
-      }
-
-      /*
-       * Save the information discovered
-       * from the NCMA page.
-       */
-
-      const newArtwork: NCMAArtwork = {
-        id: Date.now().toString(),
-        ncmaLink: link,
-        title:
-          result.ncma.title || "",
-        artist:
-          result.ncma.artist || "",
-        imageUrl:
-          result.ncma.imageUrl || "",
-      };
-
-      const updated = [
-        ...artworks,
-        newArtwork,
-      ];
-
-      setArtworks(updated);
-
-      localStorage.setItem(
-        "ncmaArtworks",
-        JSON.stringify(updated)
-      );
-
-      setNcmaLink("");
-
-    } catch {
-      alert(
-        "Could not read this NCMA artwork. Please try again."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  /*
-   * Remove an artwork
-   */
-
-  function removeArtwork(
-    id: string
-  ) {
-    const updated =
-      artworks.filter(
-        (artwork) =>
-          artwork.id !== id
-      );
-
-    setArtworks(updated);
+    setTours(defaults);
 
     localStorage.setItem(
-      "ncmaArtworks",
+      "ncmaTours",
+      JSON.stringify(defaults)
+    );
+  }, []);
+
+  function createTour() {
+    const name =
+      newTourName.trim();
+
+    if (!name) {
+      alert(
+        "Please enter a tour name."
+      );
+      return;
+    }
+
+    const id =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") +
+      "-" +
+      Date.now();
+
+    const newTour: Tour = {
+      id,
+      name,
+      description:
+        newTourDescription.trim() ||
+        "NCMA museum tour",
+      duration: 50,
+      artworks: [],
+    };
+
+    const updated = [
+      ...tours,
+      newTour,
+    ];
+
+    setTours(updated);
+
+    localStorage.setItem(
+      "ncmaTours",
+      JSON.stringify(updated)
+    );
+
+    setNewTourName("");
+    setNewTourDescription("");
+    setShowNewTour(false);
+  }
+
+  function renameTour(tour: Tour) {
+    const newName = window.prompt(
+      "Enter a new tour name:",
+      tour.name
+    );
+
+    if (!newName) {
+      return;
+    }
+
+    const name = newName.trim();
+
+    if (!name) {
+      return;
+    }
+
+    const updatedTour: Tour = {
+      ...tour,
+      name,
+    };
+
+    const updated = tours.map(
+      (item) =>
+        item.id === tour.id
+          ? updatedTour
+          : item
+    );
+
+    setTours(updated);
+
+    localStorage.setItem(
+      "ncmaTours",
+      JSON.stringify(updated)
+    );
+}
+
+  function deleteTour(tour: Tour) {
+    const confirmed =
+      window.confirm(
+        `Delete "${tour.name}"?\n\nThis will remove the tour and all of its artworks.`
+      );
+
+    if (!confirmed) {
+      return;
+    }
+
+    const updated = tours.filter(
+      (item) => item.id !== tour.id
+    );
+
+    setTours(updated);
+
+    localStorage.setItem(
+      "ncmaTours",
       JSON.stringify(updated)
     );
   }
 
-  /*
-   * Create NCMA tour
-   */
-
-  function createTour() {
-    if (artworks.length === 0) {
-      return;
-    }
-
-    localStorage.setItem(
-      "ncmaArtworks",
-      JSON.stringify(artworks)
-    );
-
-    router.push(
-      "/ncma-studio/tour-guide"
-    );
-  }
-
   return (
-    <main className="
-      min-h-screen
-      bg-gray-100
-      p-6
-    ">
+    <main className="min-h-screen bg-gray-100 p-6">
 
-      <div className="
-        max-w-6xl
-        mx-auto
-      ">
+      <div className="max-w-6xl mx-auto">
 
-        {/* HEADER */}
-
-        <h1 className="
-          text-3xl
-          font-bold
-        ">
+        <h1 className="text-3xl font-bold">
           NCMA Studio
         </h1>
 
-        <p className="
-          mt-2
-          text-gray-600
-        ">
-          Create museum tours from NCMA artworks.
+        <p className="mt-2 text-gray-600">
+          Create and manage your museum tours.
         </p>
 
-        {/* ADD NCMA ARTWORK */}
+        <section className="mt-8">
 
-        <section className="
-          bg-white
-          rounded-xl
-          shadow
-          p-6
-          mt-6
-        ">
+          <div className="flex items-center justify-between">
 
-          <h2 className="
-            text-xl
-            font-bold
-          ">
-            Add NCMA Artwork Link
-          </h2>
-
-          <p className="
-            mt-2
-            text-gray-600
-          ">
-            Paste an NCMA artwork webpage link.
-            NCMA Studio will read the artwork
-            information from the page.
-          </p>
-
-          <input
-            type="url"
-            value={ncmaLink}
-            onChange={(e) =>
-              setNcmaLink(e.target.value)
-            }
-            placeholder="https://learn.ncartmuseum.org/artwork/..."
-            className="
-              w-full
-              mt-4
-              border
-              rounded-lg
-              p-3
-            "
-          />
-
-          <button
-            type="button"
-            onClick={addNCMAArtwork}
-            disabled={loading}
-            className="
-              mt-4
-              px-6
-              py-3
-              bg-blue-600
-              text-white
-              rounded-lg
-              hover:bg-blue-700
-              disabled:bg-gray-400
-              disabled:cursor-not-allowed
-            "
-          >
-            {loading
-              ? "Reading NCMA Artwork..."
-              : "+ Add NCMA Artwork Link"}
-          </button>
-
-        </section>
-
-        {/* SELECTED ARTWORKS */}
-
-        {artworks.length > 0 && (
-
-          <section className="
-            bg-white
-            rounded-xl
-            shadow
-            p-6
-            mt-6
-          ">
-
-            <h2 className="
-              text-xl
-              font-bold
-            ">
-              Selected NCMA Artworks
+            <h2 className="text-2xl font-bold">
+              My Tours
             </h2>
 
-            <div className="
-              mt-4
-              space-y-3
+            <button
+              type="button"
+              onClick={() =>
+                setShowNewTour(!showNewTour)
+              }
+              className="
+                px-5
+                py-2
+                bg-green-600
+                text-white
+                rounded-lg
+                hover:bg-green-700
+              "
+            >
+              {showNewTour
+                ? "Cancel"
+                : "+ New Tour"}
+            </button>
+
+          </div>
+
+          {showNewTour && (
+            <section className="
+              bg-white
+              rounded-xl
+              shadow
+              p-6
+              mt-6
             ">
 
-              {artworks.map((artwork, index) => (
-                <div
-                  key={artwork.id}
-                  className="border rounded-lg p-4 flex items-center justify-between gap-4"
-                >
-                  <div className="flex items-center gap-4 flex-1 min-w-0">
+              <h3 className="text-xl font-bold">
+                Create New Tour
+              </h3>
 
-                    {artwork.imageUrl && (
-                      <img
-                        src={artwork.imageUrl}
-                        alt={artwork.title || "NCMA artwork"}
-                        className="w-20 h-20 object-cover rounded-lg border"
-                      />
-                    )}
+              <label className="
+                block
+                mt-4
+                font-medium
+              ">
+                Tour Name
+              </label>
 
-                    <div className="flex-1 min-w-0">
+              <input
+                type="text"
+                value={newTourName}
+                onChange={(e) =>
+                  setNewTourName(
+                    e.target.value
+                  )
+                }
+                placeholder="For example: Love"
+                className="
+                  w-full
+                  mt-2
+                  border
+                  rounded-lg
+                  p-3
+                "
+              />
 
-                      <p className="font-bold">
-                        {index + 1}.{" "}
-                        {artwork.title || "NCMA Artwork"}
-                      </p>
+              <label className="
+                block
+                mt-4
+                font-medium
+              ">
+                Description
+              </label>
 
-                      {artwork.artist && (
-                        <p className="mt-1 text-sm text-gray-600">
-                          {artwork.artist}
-                        </p>
-                      )}
+              <input
+                type="text"
+                value={newTourDescription}
+                onChange={(e) =>
+                  setNewTourDescription(
+                    e.target.value
+                  )
+                }
+                placeholder="For example: Artworks about love and relationships"
+                className="
+                  w-full
+                  mt-2
+                  border
+                  rounded-lg
+                  p-3
+                "
+              />
 
-                      <p className="mt-1 text-sm text-gray-500 break-all">
-                        {artwork.ncmaLink}
-                      </p>
+              <button
+                type="button"
+                onClick={createTour}
+                className="
+                  mt-5
+                  px-6
+                  py-3
+                  bg-blue-600
+                  text-white
+                  rounded-lg
+                  hover:bg-blue-700
+                "
+              >
+                Create Tour
+              </button>
 
-                    </div>
-                  </div>
+            </section>
+          )}
 
-                  <button
-                    type="button"
-                    onClick={() => removeArtwork(artwork.id)}
-                    className="text-red-600 hover:underline"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
+          <TourList
+            tours={tours}
+            onRename={renameTour}
+            onDelete={deleteTour}
+          />
 
-          </section>
-
-        )}
-
-        {/* CREATE TOUR */}
-
-        <button
-          type="button"
-          onClick={createTour}
-          disabled={
-            artworks.length === 0
-          }
-          className="
-            mt-6
-            px-8
-            py-3
-            bg-green-600
-            text-white
-            rounded-lg
-            hover:bg-green-700
-            disabled:bg-gray-400
-            disabled:cursor-not-allowed
-          "
-        >
-          Done → Create NCMA Tour
-        </button>
+        </section>
 
       </div>
 

@@ -34,377 +34,579 @@ type Guide = {
   takeaway: string;
 };
 
+function decodeHtml(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&#8217;/gi, "'")
+    .replace(/&#8220;/gi, '"')
+    .replace(/&#8221;/gi, '"')
+    .replace(/&#8211;/gi, "–")
+    .replace(/&#8212;/gi, "—")
+    .replace(/&#038;/gi, "&");
+}
+
 function cleanText(text: string): string {
-  return text
+  return decodeHtml(text)
+    .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
-    .replace(/\u00a0/g, " ")
     .trim();
 }
 
-function extractBetween(
-  text: string,
-  start: string,
-  end: string
+function stripHtml(text: string): string {
+  return cleanText(text);
+}
+
+function extractMeta(
+  html: string,
+  property: string
 ): string {
-  const startIndex = text.indexOf(start);
+  const patterns = [
+    new RegExp(
+      `<meta[^>]+property=["']${property}["'][^>]+content=["']([^"']*)["']`,
+      "i"
+    ),
 
-  if (startIndex < 0) {
-    return "";
-  }
+    new RegExp(
+      `<meta[^>]+content=["']([^"']*)["'][^>]+property=["']${property}["']`,
+      "i"
+    ),
 
-  const contentStart =
-    startIndex + start.length;
+    new RegExp(
+      `<meta[^>]+name=["']${property}["'][^>]+content=["']([^"']*)["']`,
+      "i"
+    ),
 
-  const endIndex =
-    text.indexOf(end, contentStart);
-
-  if (endIndex < 0) {
-    return text
-      .substring(contentStart)
-      .trim();
-  }
-
-  return text
-    .substring(contentStart, endIndex)
-    .trim();
-}
-
-function extractImageUrl(html: string): string {
-  /*
-   * NCMA Learn pages contain the artwork image
-   * near the "Work of Art" section.
-   *
-   * Try several common image representations.
-   */
-
-  // 1. Open Graph image
-  const ogPatterns = [
-    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
-    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+    new RegExp(
+      `<meta[^>]+content=["']([^"']*)["'][^>]+name=["']${property}["']`,
+      "i"
+    ),
   ];
 
-  for (const pattern of ogPatterns) {
+  for (const pattern of patterns) {
     const match = html.match(pattern);
 
     if (match?.[1]) {
-      return new URL(
-        match[1],
-        "https://learn.ncartmuseum.org"
-      ).toString();
-    }
-  }
-
-  /*
-   * 2. Find the artwork section.
-   *
-   * The NCMA page has:
-   *
-   * Image
-   * Work of Art
-   * Aphrodite...
-   * Image
-   * Created
-   *
-   * So search the HTML between "Work of Art"
-   * and "Created".
-   */
-
-  const workIndex =
-    html.indexOf("Work of Art");
-
-  const createdIndex =
-    html.indexOf("Created", workIndex);
-
-  if (
-    workIndex >= 0 &&
-    createdIndex > workIndex
-  ) {
-    const artworkHtml =
-      html.substring(
-        workIndex,
-        createdIndex
-      );
-
-    /*
-     * Look for <img src="...">
-     */
-    const imgMatches =
-      artworkHtml.match(
-        /<img[^>]+src=["']([^"']+)["']/gi
-      );
-
-    if (imgMatches?.length) {
-      for (
-        let i = imgMatches.length - 1;
-        i >= 0;
-        i--
-      ) {
-        const match =
-          imgMatches[i].match(
-            /src=["']([^"']+)["']/i
-          );
-
-        if (match?.[1]) {
-          const src =
-            match[1];
-
-          if (
-            !src.startsWith("data:") &&
-            !src.includes("logo") &&
-            !src.includes("icon")
-          ) {
-            return new URL(
-              src,
-              "https://learn.ncartmuseum.org"
-            ).toString();
-          }
-        }
-      }
-    }
-
-    /*
-     * Look for lazy-loaded images.
-     */
-    const lazyPatterns = [
-      /data-src=["']([^"']+)["']/gi,
-      /data-lazy-src=["']([^"']+)["']/gi,
-      /data-original=["']([^"']+)["']/gi,
-      /srcset=["']([^"']+)["']/gi,
-    ];
-
-    for (const pattern of lazyPatterns) {
-      const matches =
-        [...artworkHtml.matchAll(pattern)];
-
-      if (matches.length) {
-        const last =
-          matches[matches.length - 1][1];
-
-        if (
-          last &&
-          !last.startsWith("data:")
-        ) {
-          /*
-           * srcset can contain:
-           *
-           * image1.jpg 300w,
-           * image2.jpg 768w
-           *
-           * Take the largest/last URL.
-           */
-          const image =
-            last
-              .split(",")
-              .pop()
-              ?.trim()
-              .split(/\s+/)[0];
-
-          if (image) {
-            return new URL(
-              image,
-              "https://learn.ncartmuseum.org"
-            ).toString();
-          }
-        }
-      }
-    }
-
-    /*
-     * Look for an <a href="..."> containing
-     * an image file.
-     */
-    const links =
-      [...artworkHtml.matchAll(
-        /<a[^>]+href=["']([^"']+)["'][^>]*>/gi
-      )];
-
-    for (let i = links.length - 1; i >= 0; i--) {
-      const href = links[i][1];
-
-      if (
-        /\.(jpg|jpeg|png|webp)(\?|$)/i.test(
-          href
-        )
-      ) {
-        return new URL(
-          href,
-          "https://learn.ncartmuseum.org"
-        ).toString();
-      }
-    }
-  }
-
-  /*
-   * 3. Final fallback:
-   * Search the entire page for image URLs.
-   */
-
-  const allImages =
-    [
-      ...html.matchAll(
-        /<img[^>]+(?:src|data-src)=["']([^"']+)["']/gi
-      ),
-    ];
-
-  for (
-    let i = allImages.length - 1;
-    i >= 0;
-    i--
-  ) {
-    const src =
-      allImages[i][1];
-
-    if (
-      src &&
-      !src.startsWith("data:") &&
-      !src.includes("logo") &&
-      !src.includes("icon")
-    ) {
-      return new URL(
-        src,
-        "https://learn.ncartmuseum.org"
-      ).toString();
+      return cleanText(match[1]);
     }
   }
 
   return "";
 }
 
-function extractNCMAData(
+function extractTitle(
   html: string
-): NCMAData {
-  const text = cleanText(
-    html
-      .replace(
-        /<script[\s\S]*?<\/script>/gi,
-        " "
-      )
-      .replace(
-        /<style[\s\S]*?<\/style>/gi,
-        " "
-      )
-      .replace(
-        /<noscript[\s\S]*?<\/noscript>/gi,
-        " "
-      )
-      .replace(
-        /<svg[\s\S]*?<\/svg>/gi,
-        " "
-      )
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/gi, " ")
-      .replace(/&amp;/gi, "&")
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;/gi, "'")
-  );
+): string {
+  const ogTitle =
+    extractMeta(html, "og:title");
 
-  const title =
-    extractBetween(
-      text,
-      "Work of Art",
-      "Created"
+  if (ogTitle) {
+    return cleanArtworkTitle(
+      ogTitle
     );
-
-  const created =
-    extractBetween(
-      text,
-      "Created",
-      "Artist"
-    );
-
-  const artworkSection =
-    text.substring(
-      text.indexOf("Work of Art")
-    );
-
-  const artist =
-    extractBetween(
-      artworkSection,
-      "Artist",
-      "Dimensions"
-    );
-
-  const dimensions =
-    extractBetween(
-      text,
-      "Dimensions",
-      "Medium"
-    );
-
-  const medium =
-    extractBetween(
-      text,
-      "Medium",
-      "Credit"
-    );
-
-  const classification =
-    extractBetween(
-      text,
-      "Classification",
-      "Department"
-    );
-
-  const department =
-    extractBetween(
-      text,
-      "Department",
-      "Key Ideas"
-    );
-
-  const objectNumber =
-    extractBetween(
-      text,
-      "Object Number",
-      "Culture"
-    );
-
-  let description =
-    extractBetween(
-      text,
-      "Learn More",
-      "Read Less"
-    );
-
-  if (!description) {
-    description =
-      extractBetween(
-        text,
-        "Learn More",
-        "Related"
-      );
   }
 
-  if (description.length > 8000) {
-    description =
-      description.substring(0, 8000);
+  const titleMatch =
+    html.match(
+      /<title[^>]*>([\s\S]*?)<\/title>/i
+    );
+
+  if (titleMatch?.[1]) {
+    return cleanArtworkTitle(
+      titleMatch[1]
+    );
   }
 
-  const imageUrl =
-    extractImageUrl(html);
+  const h1Match =
+    html.match(
+      /<h1[^>]*>([\s\S]*?)<\/h1>/i
+    );
 
-  return {
-    title: cleanText(title),
-    artist: cleanText(artist),
-    created: cleanText(created),
-    medium: cleanText(medium),
-    dimensions: cleanText(dimensions),
-    classification:
-      cleanText(classification),
-    department:
-      cleanText(department),
-    objectNumber:
-      cleanText(objectNumber),
-    description:
-      cleanText(description),
-    imageUrl,
-  };
+  if (h1Match?.[1]) {
+    return cleanArtworkTitle(
+      h1Match[1]
+    );
+  }
+
+  return "";
+}
+
+function cleanArtworkTitle(
+  value: string
+): string {
+  return stripHtml(value)
+    .replace(
+      /\s*[|–—-]\s*NCMA\s*Learn.*$/i,
+      ""
+    )
+    .replace(
+      /\s*[|–—-]\s*North Carolina Museum of Art.*$/i,
+      ""
+    )
+    .replace(
+      /\s*\(work of art\)\s*$/i,
+      ""
+    )
+    .replace(
+      /^Work of Art\s*/i,
+      ""
+    )
+    .trim();
+}
+
+function extractImageUrl(
+  html: string
+): string {
+  const ogImage =
+    extractMeta(html, "og:image");
+
+  if (ogImage) {
+    try {
+      return new URL(
+        ogImage,
+        "https://learn.ncartmuseum.org"
+      ).toString();
+    } catch {
+      return ogImage;
+    }
+  }
+
+  return "";
 }
 
 /*
- * Create a useful museum tour without
- * requiring a paid AI API.
+ * Extract a JSON-LD object from the page.
+ *
+ * NCMA pages may contain several JSON-LD
+ * blocks, so we inspect all of them.
  */
+function extractJsonLd(
+  html: string
+): unknown[] {
+  const results: unknown[] = [];
+
+  const matches = [
+    ...html.matchAll(
+      /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+    ),
+  ];
+
+  for (const match of matches) {
+    try {
+      const parsed =
+        JSON.parse(match[1]);
+
+      if (Array.isArray(parsed)) {
+        results.push(...parsed);
+      } else {
+        results.push(parsed);
+      }
+    } catch {
+      // Ignore invalid JSON-LD.
+    }
+  }
+
+  return results;
+}
+
+function findJsonValue(
+  items: unknown[],
+  keys: string[]
+): string {
+  for (const item of items) {
+    if (
+      !item ||
+      typeof item !== "object"
+    ) {
+      continue;
+    }
+
+    const object =
+      item as Record<
+        string,
+        unknown
+      >;
+
+    for (const key of keys) {
+      const value =
+        object[key];
+
+      if (
+        typeof value === "string" &&
+        value.trim()
+      ) {
+        return cleanText(value);
+      }
+
+      if (
+        value &&
+        typeof value === "object" &&
+        "name" in value
+      ) {
+        const name =
+          (value as Record<
+            string,
+            unknown
+          >).name;
+
+        if (
+          typeof name === "string" &&
+          name.trim()
+        ) {
+          return cleanText(name);
+        }
+      }
+    }
+  }
+
+  return "";
+}
+
+/*
+ * Extract the actual artwork information
+ * from the page's artwork section.
+ *
+ * We intentionally do NOT use the entire
+ * visible page as the primary source because
+ * NCMA navigation also contains words such as
+ * Artist, Programs, Exhibitions, etc.
+ */
+function extractArtworkSection(
+  html: string
+): string {
+  const patterns = [
+    /<main[^>]*>([\s\S]*?)<\/main>/i,
+
+    /<article[^>]*>([\s\S]*?)<\/article>/i,
+
+    /<body[^>]*>([\s\S]*?)<\/body>/i,
+  ];
+
+  for (const pattern of patterns) {
+    const match =
+      html.match(pattern);
+
+    if (match?.[1]) {
+      return match[1];
+    }
+  }
+
+  return html;
+}
+
+function extractLabeledValue(
+  html: string,
+  label: string,
+  nextLabels: string[]
+): string {
+  const escapedLabel =
+    label.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&"
+    );
+
+  const escapedNext =
+    nextLabels
+      .map((item) =>
+        item.replace(
+          /[.*+?^${}()|[\]\\]/g,
+          "\\$&"
+        )
+      )
+      .join("|");
+
+  const pattern =
+    new RegExp(
+      `${escapedLabel}\\s*(?:<[^>]+>\\s*)*([\\s\\S]*?)(?=${escapedNext}|$)`,
+      "i"
+    );
+
+  const match =
+    html.match(pattern);
+
+  if (!match?.[1]) {
+    return "";
+  }
+
+  const value =
+    stripHtml(match[1]);
+
+  /*
+   * Reject obvious navigation results.
+   */
+  if (
+    value.length > 300 ||
+    /Exhibitions\s+Spaces\s+Park/i.test(
+      value
+    )
+  ) {
+    return "";
+  }
+
+  return value;
+}
+
+function extractNCMAData(
+  html: string
+): NCMAData {
+  const jsonLd =
+    extractJsonLd(html);
+
+  /*
+   * First get clean page-level metadata.
+   */
+  let title =
+    extractTitle(html);
+
+  let artist =
+    findJsonValue(
+      jsonLd,
+      [
+        "artist",
+        "creator",
+        "author",
+      ]
+    );
+
+  let created =
+    findJsonValue(
+      jsonLd,
+      [
+        "dateCreated",
+        "date",
+      ]
+    );
+
+  /*
+   * Look at the main artwork section,
+   * not the entire navigation.
+   */
+  const artworkSection =
+    extractArtworkSection(html);
+
+  /*
+   * NCMA artwork pages commonly show:
+   *
+   * Created
+   * Artist
+   * Tags
+   * Nationality
+   * Birth/Death
+   *
+   * We only extract short values.
+   */
+  if (!created) {
+    created =
+      extractLabeledValue(
+        artworkSection,
+        "Created",
+        [
+          "Artist",
+          "Tags",
+          "Nationality",
+          "Birth/Death",
+          "Medium",
+          "Dimensions",
+        ]
+      );
+  }
+
+  if (!artist) {
+    artist =
+      extractLabeledValue(
+        artworkSection,
+        "Artist",
+        [
+          "Tags",
+          "Nationality",
+          "Birth/Death",
+          "Created",
+          "Medium",
+          "Dimensions",
+        ]
+      );
+  }
+
+  /*
+   * Remove accidental navigation text.
+   */
+  if (
+    artist &&
+    (
+      artist.length > 200 ||
+      /Exhibitions|Spaces|Programs|Lesson Plans/i.test(
+        artist
+      )
+    )
+  ) {
+    artist = "";
+  }
+
+  if (
+    created &&
+    (
+      created.length > 100 ||
+      /Exhibitions|Spaces|Programs|Lesson Plans/i.test(
+        created
+      )
+    )
+  ) {
+    created = "";
+  }
+
+  /*
+   * Additional fields.
+   */
+  const medium =
+    extractLabeledValue(
+      artworkSection,
+      "Medium",
+      [
+        "Dimensions",
+        "Classification",
+        "Department",
+        "Object Number",
+        "Credit",
+      ]
+    );
+
+  const dimensions =
+    extractLabeledValue(
+      artworkSection,
+      "Dimensions",
+      [
+        "Medium",
+        "Classification",
+        "Department",
+        "Object Number",
+        "Credit",
+      ]
+    );
+
+  const classification =
+    extractLabeledValue(
+      artworkSection,
+      "Classification",
+      [
+        "Department",
+        "Object Number",
+        "Credit",
+        "Key Ideas",
+        "Learn More",
+      ]
+    );
+
+  const department =
+    extractLabeledValue(
+      artworkSection,
+      "Department",
+      [
+        "Object Number",
+        "Credit",
+        "Key Ideas",
+        "Learn More",
+      ]
+    );
+
+  const objectNumber =
+    extractLabeledValue(
+      artworkSection,
+      "Object Number",
+      [
+        "Credit",
+        "Culture",
+        "Classification",
+        "Department",
+      ]
+    );
+
+  /*
+   * Keep description intentionally short.
+   * We do not want NCMA navigation or menus
+   * appearing in the artwork description.
+   */
+  let description = "";
+
+  const keyIdeasMatch =
+    artworkSection.match(
+      /Key Ideas([\s\S]*?)(?=Learn More|Additional Resources|<\/main>|<\/article>)/i
+    );
+
+  if (keyIdeasMatch?.[1]) {
+    description =
+      stripHtml(
+        keyIdeasMatch[1]
+      );
+
+    if (
+      description.length > 4000
+    ) {
+      description =
+        description.substring(
+          0,
+          4000
+        );
+    }
+  }
+
+  /*
+   * Clean obvious navigation contamination.
+   */
+  if (
+    /Exhibitions\s+Spaces\s+Park/i.test(
+      description
+    )
+  ) {
+    description = "";
+  }
+
+  return {
+    title: cleanArtworkTitle(
+      title
+    ),
+
+    artist: cleanText(
+      artist
+    ),
+
+    created: cleanText(
+      created
+    ),
+
+    medium: cleanText(
+      medium
+    ),
+
+    dimensions: cleanText(
+      dimensions
+    ),
+
+    classification:
+      cleanText(
+        classification
+      ),
+
+    department:
+      cleanText(
+        department
+      ),
+
+    objectNumber:
+      cleanText(
+        objectNumber
+      ),
+
+    description:
+      cleanText(
+        description
+      ),
+
+    imageUrl:
+      extractImageUrl(html),
+  };
+}
 
 function createNCMATour(
   artwork: NCMAData
@@ -416,10 +618,6 @@ function createNCMATour(
   const artist =
     artwork.artist ||
     "Unknown artist";
-
-  const description =
-    artwork.description ||
-    "The NCMA page does not provide a detailed description.";
 
   return {
     title,
@@ -445,11 +643,12 @@ function createNCMATour(
       "Where does your eye go next?",
       "What details seem especially important?",
       "What do you notice about the figure, object, pose, or surrounding space?",
-      "What question does this artwork make you want to ask?"
+      "What question does this artwork make you want to ask?",
     ],
 
     discussion:
-      `The NCMA provides the following information about this artwork: ${description}`,
+      artwork.description ||
+      "The NCMA page does not provide a detailed description.",
 
     activity:
       `Take 30 seconds to choose one detail in "${title}" that you think is important. Share your detail with someone else and explain why you chose it.`,
@@ -459,9 +658,9 @@ function createNCMATour(
         artwork.created
           ? ` — ${artwork.created}.`
           : "."
-      } ${
+      }${
         artwork.medium
-          ? `The artwork is made using ${artwork.medium}.`
+          ? ` The artwork is made using ${artwork.medium}.`
           : ""
       }`,
 
@@ -469,10 +668,10 @@ function createNCMATour(
       "Look carefully at how the subject is arranged. Notice the central figure or object, the surrounding space, the direction of the body or forms, and where your eye naturally moves.",
 
     light:
-      "Look for differences between lighter and darker areas. Notice how light helps reveal the shape and form of the artwork.",
+      "Look for differences between lighter and darker areas. Notice how light helps reveal shape and form.",
 
     color:
-      "Look carefully at the colors or the surface of the material. Notice areas of contrast and consider how they affect the visual emphasis.",
+      "Look carefully at the colors or the surface of the material. Notice areas of contrast and consider how they affect visual emphasis.",
 
     texture:
       "Look for visible and implied textures. Consider how the material appears to feel: smooth, rough, soft, hard, polished, or worn.",
@@ -484,7 +683,7 @@ function createNCMATour(
       }. Look for the shapes, proportions, materials, and techniques that help communicate its subject.`,
 
     takeaway:
-      "Start with looking. Careful observation gives us clues that can lead us into the artwork's history, story, and meaning."
+      "Start with looking. Careful observation gives us clues that can lead us into the artwork's history, story, and meaning.",
   };
 }
 
@@ -502,7 +701,7 @@ export async function POST(
       return Response.json(
         {
           error:
-            "NCMA artwork link is required."
+            "NCMA artwork link is required.",
         },
         { status: 400 }
       );
@@ -516,49 +715,54 @@ export async function POST(
       return Response.json(
         {
           error:
-            "Please enter a valid NCMA artwork link."
+            "Please enter a valid NCMA artwork link.",
         },
         { status: 400 }
       );
     }
 
-    /*
-     * Only allow NCMA Learn pages.
-     */
+    const hostname =
+      url.hostname.toLowerCase();
 
     if (
-      url.hostname !==
+      hostname !==
         "learn.ncartmuseum.org" &&
-      url.hostname !==
+      hostname !==
         "www.learn.ncartmuseum.org"
     ) {
       return Response.json(
         {
           error:
-            "Please provide an NCMA Learn artwork link."
+            "Please provide an NCMA Learn artwork link.",
         },
         { status: 400 }
       );
     }
 
-    /*
-     * Fetch the actual NCMA webpage.
-     */
-
     const pageResponse =
-      await fetch(url.toString(), {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 NCMA Studio"
-        },
-        cache: "no-store"
-      });
+      await fetch(
+        url.toString(),
+        {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/151 Safari/537.36",
+
+            Accept:
+              "text/html,application/xhtml+xml",
+
+            "Accept-Language":
+              "en-US,en;q=0.9",
+          },
+
+          cache: "no-store",
+        }
+      );
 
     if (!pageResponse.ok) {
       return Response.json(
         {
           error:
-            "Could not read the NCMA artwork page."
+            `NCMA page returned HTTP ${pageResponse.status}.`,
         },
         { status: 502 }
       );
@@ -567,26 +771,36 @@ export async function POST(
     const html =
       await pageResponse.text();
 
-    /*
-     * Extract artwork information and image.
-     */
+    if (
+      !html ||
+      html.length < 100
+    ) {
+      return Response.json(
+        {
+          error:
+            "NCMA returned an empty page.",
+        },
+        { status: 502 }
+      );
+    }
 
     const ncma =
       extractNCMAData(html);
 
     if (!ncma.title) {
+      console.error(
+        "NCMA extraction failed:",
+        url.toString()
+      );
+
       return Response.json(
         {
           error:
-            "Could not find the artwork information on the NCMA page."
+            "Could not find the artwork title on the NCMA page.",
         },
         { status: 422 }
       );
     }
-
-    /*
-     * Create the local NCMA tour.
-     */
 
     const guide =
       createNCMATour(ncma);
@@ -594,9 +808,8 @@ export async function POST(
     return Response.json({
       success: true,
       ncma,
-      guide
+      guide,
     });
-
   } catch (error) {
     console.error(
       "NCMA route error:",
@@ -606,7 +819,7 @@ export async function POST(
     return Response.json(
       {
         error:
-          "Could not read the NCMA artwork page."
+          "Could not read this NCMA artwork.",
       },
       { status: 500 }
     );

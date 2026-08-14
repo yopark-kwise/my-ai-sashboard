@@ -31,13 +31,6 @@ export default function Sidebar() {
           NCMA Studio
         </a>
 
-        <a
-          href="/docent-studio"
-          className="block hover:bg-gray-700 p-2 rounded"
-        >
-          Docent Studio
-        </a>
-
         <a className="block hover:bg-gray-700 p-2 rounded">
           AI Chat
         </a>

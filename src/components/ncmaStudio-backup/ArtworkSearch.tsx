@@ -1,6 +1,6 @@
 "use client";
 
-import { artworks } from "@/lib/docent/artworks";
+import { artworks } from "@/lib/ncma/artworks";
 
 
 export default function ArtworkSearch(

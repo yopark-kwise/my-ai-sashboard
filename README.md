@@ -14,6 +14,7 @@ $env:Path += ";C:\Program Files\nodejs"
 node -v
 npm -v 
 
+optional when cannot open localhost: Remove-Item -Recurse -Force .next
 npm run dev
 # or
 yarn dev
@@ -21,6 +22,8 @@ yarn dev
 pnpm dev
 # or
 bun dev
+
+to show tree: 
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
