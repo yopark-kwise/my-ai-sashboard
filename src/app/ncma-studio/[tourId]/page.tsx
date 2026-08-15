@@ -12,6 +12,7 @@ type Artwork = {
   title?: string;
   artist?: string;
   ncmaLink?: string;
+  keyIdeas?: string;
 };
 
 type ArtworkActivity = {
@@ -64,6 +65,12 @@ export default function TourPage() {
 
   const [generatingTour, setGeneratingTour] =
     useState(false);
+
+  const [addingArtwork, setAddingArtwork] =
+    useState(false);
+
+  const [ncmaLink, setNcmaLink] =
+    useState("");
 
   const [error, setError] = useState("");
 
@@ -215,55 +222,176 @@ export default function TourPage() {
   }
 
   /* =======================================================
-     ADD ARTWORK
+     ADD ARTWORK FROM NCMA LINK
      ======================================================= */
 
-  function addArtwork() {
+  async function addArtwork() {
     if (!tour) {
       return;
     }
 
-    const title = window.prompt(
-      "Artwork title:"
-    );
+    const link = ncmaLink.trim();
 
-    if (!title?.trim()) {
+    if (!link) {
+      alert(
+        "Please enter an NCMA artwork link."
+      );
       return;
     }
 
-    const artist =
-      window.prompt("Artist:") || "";
+    /*
+     * Validate URL
+     */
 
-    const ncmaLink =
-      window.prompt("NCMA link:") || "";
+    let url: URL;
 
-    const artwork: Artwork = {
-      id: `artwork-${Date.now()}`,
-      title: title.trim(),
-      artist: artist.trim(),
-      ncmaLink: ncmaLink.trim(),
-    };
+    try {
+      url = new URL(link);
+    } catch {
+      alert(
+        "Please enter a valid NCMA artwork link."
+      );
+      return;
+    }
 
     /*
-     * IMPORTANT:
-     * Actually add the artwork to the
-     * current tour's artwork array.
+     * Make sure this is an NCMA domain
      */
-    const updatedTour: Tour = {
-      ...tour,
 
-      artworks: [
-        ...tour.artworks,
-        artwork,
-      ],
+    const hostname =
+      url.hostname.toLowerCase();
+
+    const isNCMA =
+      hostname ===
+        "learn.ncartmuseum.org" ||
+      hostname ===
+        "ncartmuseum.org" ||
+      hostname.endsWith(
+        ".ncartmuseum.org"
+      );
+
+    if (!isNCMA) {
+      alert(
+        "Please enter an NCMA artwork link from ncartmuseum.org."
+      );
+      return;
+    }
+
+    /*
+     * Prevent duplicate artwork links
+     * inside this tour.
+     */
+
+    const duplicate =
+      tour.artworks.some(
+        (artwork) =>
+          artwork.ncmaLink === link
+      );
+
+    if (duplicate) {
+      alert(
+        "This NCMA artwork has already been added to this tour."
+      );
+      return;
+    }
+
+    setAddingArtwork(true);
+
+    try {
+      /*
+       * Ask our local NCMA API to read
+       * the NCMA webpage.
+       *
+       * This does NOT call OpenAI.
+       */
+
+      const response =
+        await fetch("/api/ncma", {
+          method: "POST",
+
+          headers: {
+            "Content-Type":
+              "application/json",
+          },
+
+          body: JSON.stringify({
+            ncmaLink: link,
+          }),
+        });
+
+      const result =
+        await response.json();
+
+      if (
+        !response.ok ||
+        !result.success ||
+        !result.ncma
+      ) {
+        alert(
+          result.error ||
+            "Could not read this NCMA artwork. Please try again."
+        );
+        return;
+      }
 
       /*
-       * Existing activity is now outdated.
+       * Create the artwork using information
+       * discovered from the NCMA page.
        */
-      tourActivity: undefined,
-    };
 
-    saveTour(updatedTour);
+      const artwork: Artwork = {
+        id: `artwork-${Date.now()}`,
+        title:
+          result.ncma.title || "",
+        artist:
+          result.ncma.artist || "",
+        ncmaLink: link,
+        keyIdeas:
+          result.ncma.description || "",
+      };
+
+      /*
+       * Add the artwork to THIS tour.
+       *
+       * We intentionally do not use the
+       * backup page's global ncmaArtworks
+       * storage.
+       */
+
+      const updatedTour: Tour = {
+        ...tour,
+
+        artworks: [
+          ...tour.artworks,
+          artwork,
+        ],
+
+        /*
+         * Existing activity is now outdated.
+         */
+        tourActivity: undefined,
+      };
+
+      saveTour(updatedTour);
+
+      /*
+       * Clear the input after successful
+       * addition.
+       */
+
+      setNcmaLink("");
+    } catch (err) {
+      console.error(
+        "NCMA artwork error:",
+        err
+      );
+
+      alert(
+        "Could not read this NCMA artwork. Please try again."
+      );
+    } finally {
+      setAddingArtwork(false);
+    }
   }
 
   /* =======================================================
@@ -568,7 +696,7 @@ export default function TourPage() {
 
         <section className="mb-8 rounded-xl border bg-white p-6 shadow-sm">
 
-          <div className="mb-5 flex items-center justify-between">
+          <div className="mb-5">
 
             <div>
 
@@ -585,15 +713,69 @@ export default function TourPage() {
 
             </div>
 
-            <button
-              type="button"
-              onClick={addArtwork}
-              className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-700"
-            >
-              + Add Artwork
-            </button>
+          </div>
+
+          {/* =================================================
+              ADD NCMA ARTWORK
+              ================================================= */}
+
+          <div className="mb-6 rounded-lg border bg-gray-50 p-4">
+
+            <label className="mb-2 block text-sm font-medium text-gray-700">
+              NCMA Artwork Link
+            </label>
+
+            <div className="flex flex-col gap-3 md:flex-row">
+
+              <input
+                type="url"
+                value={ncmaLink}
+                onChange={(event) =>
+                  setNcmaLink(
+                    event.target.value
+                  )
+                }
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    !addingArtwork
+                  ) {
+                    event.preventDefault();
+                    addArtwork();
+                  }
+                }}
+                placeholder="Paste an NCMA artwork webpage link"
+                className="flex-1 rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
+                disabled={addingArtwork}
+              />
+
+              <button
+                type="button"
+                onClick={addArtwork}
+                disabled={
+                  addingArtwork ||
+                  !ncmaLink.trim()
+                }
+                className="rounded-lg bg-gray-900 px-5 py-2 text-sm font-medium text-white hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {addingArtwork
+                  ? "Reading NCMA..."
+                  : "+ Add Artwork"}
+              </button>
+
+            </div>
+
+            <p className="mt-2 text-xs text-gray-500">
+              Paste the NCMA artwork webpage link.
+              The title and artist will be read
+              automatically from the NCMA page.
+            </p>
 
           </div>
+
+          {/* =================================================
+              ARTWORK LIST
+              ================================================= */}
 
           {tour.artworks.length === 0 ? (
 
@@ -603,14 +785,6 @@ export default function TourPage() {
                 No artworks have been added
                 yet.
               </p>
-
-              <button
-                type="button"
-                onClick={addArtwork}
-                className="mt-4 rounded-lg bg-gray-900 px-4 py-2 text-sm text-white"
-              >
-                Add Your First Artwork
-              </button>
 
             </div>
 
@@ -635,47 +809,49 @@ export default function TourPage() {
                         {index + 1}
                       </div>
 
-                      <div>
+                      <div className="min-w-0 flex-1">
 
                         <h3 className="font-semibold text-gray-900">
-                          {artwork.title ||
-                            "Untitled artwork"}
+                          {artwork.title || "Untitled artwork"}
+
+                          {artwork.artist && (
+                            <span className="font-normal text-gray-600">
+                              {" — "}
+                              {artwork.artist}
+                            </span>
+                          )}
                         </h3>
 
-                        {artwork.artist && (
-                          <p className="text-sm text-gray-500">
-                            {artwork.artist}
-                          </p>
-                        )}
+                        <div className="mt-1 flex items-center gap-4">
 
-                        {artwork.ncmaLink && (
-                          <a
-                            href={
-                              artwork.ncmaLink
+                          {artwork.ncmaLink && (
+                            <a
+                              href={artwork.ncmaLink}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-sm text-blue-600 hover:underline"
+                            >
+                              NCMA page ↗
+                            </a>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              removeArtwork(
+                                artwork.id
+                              )
                             }
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-1 inline-block text-sm text-blue-600 hover:underline"
+                            className="text-sm text-red-600 hover:underline"
                           >
-                            NCMA page ↗
-                          </a>
-                        )}
+                            Remove
+                          </button>
+
+                        </div>
 
                       </div>
 
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        removeArtwork(
-                          artwork.id
-                        )
-                      }
-                      className="rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50"
-                    >
-                      Remove
-                    </button>
 
                   </div>
 
@@ -808,7 +984,7 @@ export default function TourPage() {
 
               </section>
 
-              {/* Artwork Connections */}
+              {/* ARTWORK CONNECTIONS */}
 
               <section className="mb-8">
 
@@ -816,22 +992,147 @@ export default function TourPage() {
                   Artwork Connections
                 </h3>
 
-                <ul className="list-disc space-y-2 pl-6">
+                {/* Selected artworks */}
 
-                  {tour.tourActivity.artworkConnections.map(
-                    (item, index) => (
+                <div className="mb-6">
+
+                  <p className="mb-2 leading-7 text-gray-800">
+                    The selected artworks are:
+                  </p>
+
+                  <ol className="list-decimal space-y-1 pl-6">
+
+                    {tour.artworks.map((artwork) => (
 
                       <li
-                        key={index}
+                        key={artwork.id}
                         className="leading-7 text-gray-700"
                       >
-                        {item}
+                        {artwork.title ||
+                          "Untitled artwork"}
+
+                        {artwork.artist && (
+                          <>
+                            {" — "}
+                            {artwork.artist}
+                          </>
+                        )}
                       </li>
 
-                    )
-                  )}
+                    ))}
 
-                </ul>
+                  </ol>
+
+                </div>
+
+                {/* AI-generated artwork connections */}
+
+                <div className="space-y-3">
+
+                  {tour.tourActivity.artworkConnections
+                    .filter((item) => {
+                      const text = item
+                        .replace(/^\s*[-•*]\s*/, "")
+                        .trim();
+
+                      /*
+                      * Remove the old "The selected artworks are:"
+                      * line from previously generated activities.
+                      */
+                      if (
+                        text
+                          .toLowerCase()
+                          .replace(/:$/, "")
+                          .trim() ===
+                        "the selected artworks are"
+                      ) {
+                        return false;
+                      }
+
+                      /*
+                      * Remove old generated artwork list items.
+                      *
+                      * Examples:
+                      * 1. Artwork
+                      * 2. Artwork
+                      * - Artwork
+                      * - 1. Artwork
+                      */
+                      if (
+                        /^\d+\.\s+/.test(text) ||
+                        /^[-•*]\s+\d+\.\s+/.test(item.trim())
+                      ) {
+                        return false;
+                      }
+
+                      /*
+                      * Remove duplicate artwork-name lines.
+                      *
+                      * If an item exactly matches one of the
+                      * selected artworks, don't display it here.
+                      */
+                      const isArtworkName =
+                        tour.artworks.some((artwork) => {
+                          const artworkText =
+                            `${artwork.title || "Unknown artwork"}${
+                              artwork.artist
+                                ? ` — ${artwork.artist}`
+                                : ""
+                            }`.trim();
+
+                          return (
+                            text === artworkText
+                          );
+                        });
+
+                      if (isArtworkName) {
+                        return false;
+                      }
+
+                      return true;
+                    })
+                    .map((item, index) => {
+
+                      const text = item
+                        .replace(
+                          /^\s*[-•*]\s*/,
+                          ""
+                        )
+                        .trim();
+
+                      /*
+                      * The first remaining item is the
+                      * group instruction.
+                      *
+                      * NO bullet.
+                      */
+                      if (index === 0) {
+                        return (
+                          <p
+                            key={index}
+                            className="leading-7 text-gray-700"
+                          >
+                            {text}
+                          </p>
+                        );
+                      }
+
+                      /*
+                      * All remaining items are questions.
+                      */
+                      return (
+                        <ul
+                          key={index}
+                          className="list-disc pl-6"
+                        >
+                          <li className="leading-7 text-gray-700">
+                            {text}
+                          </li>
+                        </ul>
+                      );
+                    })}
+
+                </div>
 
               </section>
 
@@ -855,14 +1156,17 @@ export default function TourPage() {
                         className="rounded-xl border bg-white p-6"
                       >
 
-                        <h4 className="text-xl font-bold">
-                          {index + 1}.{" "}
-                          {artwork.title}
-                        </h4>
+                      <h4 className="text-xl font-bold">
+                        {index + 1}.{" "}
+                        {artwork.title}
 
-                        <p className="mb-5 text-sm text-gray-500">
-                          {artwork.artist}
-                        </p>
+                        {artwork.artist && (
+                          <span className="font-normal text-gray-600">
+                            {" — "}
+                            {artwork.artist}
+                          </span>
+                        )}
+                      </h4>
 
                         {/* Introduction */}
 

@@ -3,6 +3,7 @@ type Artwork = {
   title?: string;
   artist?: string;
   ncmaLink?: string;
+  keyIdeas?: string;
 };
 
 type Tour = {
@@ -32,90 +33,125 @@ type TourActivity = {
   artworks: ArtworkActivity[];
 };
 
+/* =========================================================
+   CREATE TOUR ACTIVITY
+   ========================================================= */
+
 function createTourActivity(
   tour: Tour
 ): TourActivity {
   const artworks = tour.artworks;
 
   const tourTitle =
-    tour.name || "NCMA Museum Tour";
+    tour.name ||
+    "NCMA Museum Tour";
 
   const duration =
     tour.duration || 50;
 
-  const minutesPerArtwork = Math.max(
-    3,
-    Math.floor(
-      duration /
-        Math.max(artworks.length, 1)
-    )
-  );
+  const minutesPerArtwork =
+    Math.max(
+      3,
+      Math.floor(
+        duration /
+          Math.max(
+            artworks.length,
+            1
+          )
+      )
+    );
+
+  /* =======================================================
+     INDIVIDUAL ARTWORK ACTIVITIES
+     ======================================================= */
 
   const artworkActivities: ArtworkActivity[] =
-    artworks.map((artwork) => {
-      const artworkTitle =
-        artwork.title ||
-        "Unknown artwork";
+    artworks.map(
+      (artwork) => {
+        const artworkTitle =
+          artwork.title ||
+          "Unknown artwork";
 
-      const artist =
-        artwork.artist ||
-        "Unknown artist";
+        const artist =
+          artwork.artist ||
+          "Unknown artist";
 
-      return {
-        artworkId: artwork.id,
+        return {
+          artworkId:
+            artwork.id,
 
-        title: artworkTitle,
+          title:
+            artworkTitle,
 
-        artist,
+          artist,
 
-        introduction:
-          `Give visitors ${minutesPerArtwork} minutes to look carefully at "${artworkTitle}". ` +
-          `Begin by asking what they notice before providing additional information. ` +
-          `Encourage visitors to describe specific visual details such as pose, gesture, ` +
-          `facial expression, objects, color, texture, composition, or space.`,
+          introduction:
+            artwork.keyIdeas ||
+            `Give visitors ${minutesPerArtwork} minutes to look carefully at "${artworkTitle}". ` +
+            `Begin by asking what they notice before providing additional information. ` +
+            `Encourage visitors to describe specific visual details such as pose, gesture, ` +
+            `facial expression, objects, color, texture, composition, or space.`,
 
-        discussionQuestions: [
-          `What do you notice first when you look at "${artworkTitle}"?`,
+          discussionQuestions: [
+            `What do you notice first when you look at "${artworkTitle}"?`,
 
-          `Which detail attracts your attention most strongly? Why?`,
+            `Which detail attracts your attention most strongly? Why?`,
 
-          `What do you think is happening in this artwork? What visual evidence supports your idea?`,
+            `What do you think is happening in this artwork? What visual evidence supports your idea?`,
 
-          `How do the figures, objects, gestures, or surrounding space help communicate an idea or feeling?`,
+            `How do the figures, objects, gestures, or surrounding space help communicate an idea or feeling?`,
 
-          `What question would you ask about this artwork if you could learn one more thing about it?`,
-        ],
+            `What question would you ask about this artwork if you could learn one more thing about it?`,
+          ],
 
-        visitorActivity: [
-          `Choose one detail in "${artworkTitle}" that you think is important.`,
+          visitorActivity: [
+            `Choose one detail in "${artworkTitle}" that you think is important.`,
 
-          `Ask each visitor to silently study that detail for a few seconds.`,
+            `Ask each visitor to silently study that detail for a few seconds.`,
 
-          `Ask visitors to complete this sentence: "I think this detail is important because..."`,
+            `Ask visitors to complete this sentence: "I think this detail is important because..."`,
 
-          `Invite two or three visitors to share their observations.`,
+            `Invite two or three visitors to share their observations.`,
 
-          `Ask the group: "Can we find a similar visual idea somewhere else in the tour?"`,
+            `Ask the group: "Can we find a similar visual idea somewhere else in the tour?"`,
 
-          `Use the visitors' observations to connect this artwork with the other selected artworks.`,
-        ],
+            `Use the visitors' observations to connect this artwork with the other selected artworks.`,
+          ],
 
-        finalTakeaway: [
-          `You do not need to know the answer before looking at an artwork.`,
+          finalTakeaway: [
+            `You do not need to know the answer before looking at an artwork.`,
 
-          `Careful observation can be the beginning of interpretation.`,
+            `Careful observation can be the beginning of interpretation.`,
 
-          `Before moving to the next stop, ask visitors to remember one detail from "${artworkTitle}" that they do not want to forget.`,
-        ],
-      };
-    });
+            `Before moving to the next stop, ask visitors to remember one detail from "${artworkTitle}" that they do not want to forget.`,
+          ],
+        };
+      }
+    );
+
+  /* =======================================================
+     ARTWORK CONNECTIONS
+     ======================================================= */
+
+  /*
+   * IMPORTANT:
+   *
+   * Do NOT add:
+   *
+   * "The selected artworks are:"
+   *
+   * The list starts directly with:
+   *
+   * 1. Artwork — Artist
+   * 2. Artwork — Artist
+   * 3. Artwork — Artist
+   *
+   * There is NO "." before the number.
+   */
 
   const artworkNames = artworks.map(
-    (artwork, index) =>
-      `${index + 1}. ${
-        artwork.title ||
-        "Unknown artwork"
-      }${
+    (artwork) =>
+      `${artwork.title || "Unknown artwork"}${
         artwork.artist
           ? ` — ${artwork.artist}`
           : ""
@@ -147,10 +183,6 @@ function createTourActivity(
     ],
 
     artworkConnections: [
-      `The selected artworks are:`,
-
-      ...artworkNames,
-
       `Ask visitors to compare the artworks as a group.`,
 
       `Which artwork attracts your attention most quickly?`,
@@ -170,9 +202,12 @@ function createTourActivity(
 
     artworks:
       artworkActivities,
-
   };
 }
+
+/* =========================================================
+   POST
+   ========================================================= */
 
 export async function POST(
   request: Request
@@ -195,7 +230,9 @@ export async function POST(
           error:
             "Tour artworks are required.",
         },
-        { status: 400 }
+        {
+          status: 400,
+        }
       );
     }
 
@@ -207,12 +244,16 @@ export async function POST(
           error:
             "Please add at least one artwork.",
         },
-        { status: 400 }
+        {
+          status: 400,
+        }
       );
     }
 
     const activity =
-      createTourActivity(tour);
+      createTourActivity(
+        tour
+      );
 
     return Response.json({
       success: true,
@@ -229,7 +270,9 @@ export async function POST(
         error:
           "Could not create the tour activity.",
       },
-      { status: 500 }
+      {
+        status: 500,
+      }
     );
   }
 }
