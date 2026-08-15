@@ -191,8 +191,15 @@ export default function TourGuidePage() {
                       data.ncma.title ||
                       item.title,
                     artist:
-                      data.ncma.artist ||
-                      item.artist,
+                      data.ncma.artist || "",
+                    nationality:
+                      data.ncma.artist
+                        ? data.ncma.nationality || ""
+                        : "",
+                    birthDeath:
+                      data.ncma.artist
+                        ? data.ncma.birthDeath || ""
+                        : "",
                     imageUrl:
                       data.ncma.imageUrl
                   }
@@ -292,6 +299,52 @@ export default function TourGuidePage() {
       JSON.stringify(
         updatedGuides
       )
+    );
+  }
+
+  function moveArtworkUp(index: number) {
+    if (index === 0) {
+      return;
+    }
+
+    const updatedArtworks = [...artworks];
+
+    [
+      updatedArtworks[index - 1],
+      updatedArtworks[index],
+    ] = [
+      updatedArtworks[index],
+      updatedArtworks[index - 1],
+    ];
+
+    setArtworks(updatedArtworks);
+
+    localStorage.setItem(
+      "ncmaArtworks",
+      JSON.stringify(updatedArtworks)
+    );
+  }
+
+  function moveArtworkDown(index: number) {
+    if (index === artworks.length - 1) {
+      return;
+    }
+
+    const updatedArtworks = [...artworks];
+
+    [
+      updatedArtworks[index],
+      updatedArtworks[index + 1],
+    ] = [
+      updatedArtworks[index + 1],
+      updatedArtworks[index],
+    ];
+
+    setArtworks(updatedArtworks);
+
+    localStorage.setItem(
+      "ncmaArtworks",
+      JSON.stringify(updatedArtworks)
     );
   }
 
@@ -456,6 +509,53 @@ export default function TourGuidePage() {
                                 {artwork.artist}
                               </div>
                             )}
+
+                            {/* MOVE ARTWORK */}
+                            <div className="mt-3 flex gap-2">
+
+                              <button
+                                type="button"
+                                disabled={index === 0}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  moveArtworkUp(index);
+                                }}
+                                className="
+                                  px-3
+                                  py-1
+                                  text-sm
+                                  border
+                                  rounded
+                                  hover:bg-gray-50
+                                  disabled:opacity-30
+                                  disabled:cursor-not-allowed
+                                "
+                              >
+                                ↑ Move Up
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={index === artworks.length - 1}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  moveArtworkDown(index);
+                                }}
+                                className="
+                                  px-3
+                                  py-1
+                                  text-sm
+                                  border
+                                  rounded
+                                  hover:bg-gray-50
+                                  disabled:opacity-30
+                                  disabled:cursor-not-allowed
+                                "
+                              >
+                                ↓ Move Down
+                              </button>
+
+                            </div>
 
                             <div className="mt-2">
 

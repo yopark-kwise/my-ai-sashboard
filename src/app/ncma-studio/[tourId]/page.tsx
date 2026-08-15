@@ -434,6 +434,63 @@ export default function TourPage() {
     saveTour(updatedTour);
   }
 
+  function moveArtworkUp(artworkId: string) {
+    if (!tour) {
+      return;
+    }
+
+    const index = tour.artworks.findIndex(
+      (artwork) => artwork.id === artworkId
+    );
+
+    if (index <= 0) {
+      return;
+    }
+
+    const artworks = [...tour.artworks];
+
+    [artworks[index - 1], artworks[index]] = [
+      artworks[index],
+      artworks[index - 1],
+    ];
+
+    saveTour({
+      ...tour,
+      artworks,
+      tourActivity: undefined,
+    });
+  }
+
+  function moveArtworkDown(artworkId: string) {
+    if (!tour) {
+      return;
+    }
+
+    const index = tour.artworks.findIndex(
+      (artwork) => artwork.id === artworkId
+    );
+
+    if (
+      index === -1 ||
+      index >= tour.artworks.length - 1
+    ) {
+      return;
+    }
+
+    const artworks = [...tour.artworks];
+
+    [artworks[index], artworks[index + 1]] = [
+      artworks[index + 1],
+      artworks[index],
+    ];
+
+    saveTour({
+      ...tour,
+      artworks,
+      tourActivity: undefined,
+    });
+  }
+
   /* =======================================================
      GENERATE TOUR ACTIVITY
      ======================================================= */
@@ -843,25 +900,28 @@ export default function TourPage() {
                                 </>
                               )}
 
-                              {artwork.artist && (
+                              {" — "}
+
+                              {artwork.artist ? (
                                 <>
-                                  {" — "}
                                   {artwork.artist}
-                                </>
-                              )}
 
-                              {artwork.nationality && (
-                                <>
-                                  {", "}
-                                  {artwork.nationality}
-                                </>
-                              )}
+                                  {artwork.nationality && (
+                                    <>
+                                      {", "}
+                                      {artwork.nationality}
+                                    </>
+                                  )}
 
-                              {artwork.birthDeath && (
-                                <>
-                                  {", "}
-                                  {artwork.birthDeath}
+                                  {artwork.birthDeath && (
+                                    <>
+                                      {", "}
+                                      {artwork.birthDeath}
+                                    </>
+                                  )}
                                 </>
+                              ) : (
+                                "Unknown artist"
                               )}
                             </h3>
 
@@ -877,6 +937,28 @@ export default function TourPage() {
                                 NCMA page ↗
                               </a>
                             )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                moveArtworkUp(artwork.id)
+                              }
+                              disabled={index === 0}
+                              className="text-sm border rounded px-2 py-1 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                            >
+                              ↑ Move Up
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                moveArtworkDown(artwork.id)
+                              }
+                              disabled={index === tour.artworks.length - 1}
+                              className="text-sm border rounded px-2 py-1 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                            >
+                              ↓ Move Down
+                            </button>
 
                             <button
                               type="button"

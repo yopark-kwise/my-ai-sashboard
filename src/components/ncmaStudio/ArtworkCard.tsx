@@ -3,11 +3,17 @@ import type { NCMAArtwork } from "./types";
 export default function ArtworkCard({
   artwork,
   index,
+  total,
   onRemove,
+  onMoveUp,
+  onMoveDown,
 }: {
   artwork: NCMAArtwork;
   index: number;
+  total: number;
   onRemove?: (id: string) => void;
+  onMoveUp?: (id: string) => void;
+  onMoveDown?: (id: string) => void;
 }) {
   return (
     <div className="border rounded-lg p-4 flex items-center justify-between gap-4">
@@ -37,36 +43,114 @@ export default function ArtworkCard({
             {index + 1}.{" "}
             {artwork.title ||
               "NCMA Artwork"}
+
+            {artwork.created && (
+              <>
+                {" ("}
+                {artwork.created}
+                {")"}
+              </>
+            )}
           </p>
 
           {artwork.artist && (
             <p className="mt-1 text-sm text-gray-600">
               {artwork.artist}
+
+              {artwork.nationality && (
+                <>
+                  {", "}
+                  {artwork.nationality}
+                </>
+              )}
+
+              {artwork.birthDeath && (
+                <>
+                  {", "}
+                  {artwork.birthDeath}
+                </>
+              )}
             </p>
           )}
 
-          <p className="mt-1 text-sm text-gray-500 break-all">
-            {artwork.ncmaLink}
-          </p>
+          <div className="mt-1 flex items-center gap-4">
+
+            {artwork.ncmaLink && (
+              <a
+                href={artwork.ncmaLink}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sm text-blue-600 hover:underline"
+              >
+                NCMA page ↗
+              </a>
+            )}
+
+            {onRemove && (
+              <button
+                type="button"
+                onClick={() =>
+                  onRemove(artwork.id)
+                }
+                className="
+                  text-sm
+                  text-red-600
+                  hover:underline
+                "
+              >
+                Remove
+              </button>
+            )}
+
+          </div>
 
         </div>
 
       </div>
 
-      {onRemove && (
+      <div className="flex flex-col gap-1 shrink-0">
+
         <button
           type="button"
+          disabled={index === 0}
           onClick={() =>
-            onRemove(artwork.id)
+            onMoveUp?.(artwork.id)
           }
           className="
-            text-red-600
-            hover:underline
+            px-3
+            py-1
+            text-sm
+            border
+            rounded
+            hover:bg-gray-50
+            disabled:opacity-30
+            disabled:cursor-not-allowed
           "
         >
-          Remove
+          ↑ Move Up
         </button>
-      )}
+
+        <button
+          type="button"
+          disabled={index === total - 1}
+          onClick={() =>
+            onMoveDown?.(artwork.id)
+          }
+          className="
+            px-3
+            py-1
+            text-sm
+            border
+            rounded
+            hover:bg-gray-50
+            disabled:opacity-30
+            disabled:cursor-not-allowed
+          "
+        >
+          ↓ Move Down
+        </button>
+
+      </div>
 
     </div>
   );
