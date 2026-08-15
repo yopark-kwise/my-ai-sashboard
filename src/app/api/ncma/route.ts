@@ -6,6 +6,8 @@ type NCMAData = {
   title: string;
   artist: string;
   created: string;
+  nationality: string;
+  birthDeath: string;
   medium: string;
   dimensions: string;
   classification: string;
@@ -175,10 +177,16 @@ function extractTitle(
 function extractImageUrl(
   html: string
 ): string {
+  /*
+   * 1. Try Open Graph image.
+   */
   const ogImage =
     extractMeta(html, "og:image");
 
-  if (ogImage) {
+  if (
+    ogImage &&
+    !/Learn-logo|logo-rebrand/i.test(ogImage)
+  ) {
     try {
       return new URL(
         ogImage,
@@ -186,6 +194,96 @@ function extractImageUrl(
       ).toString();
     } catch {
       return ogImage;
+    }
+  }
+
+  /*
+   * 2. Try Twitter image.
+   */
+  const twitterPatterns = [
+    /<meta[^>]+property=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+
+    /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+
+    /<meta[^>]+itemprop=["']image["'][^>]+content=["']([^"']+)["']/i,
+  ];
+
+  for (
+    const pattern of twitterPatterns
+  ) {
+    const match =
+      html.match(pattern);
+
+    if (!match?.[1]) {
+      continue;
+    }
+
+    const imageUrl =
+      match[1].trim();
+
+    if (
+      /Learn-logo|logo-rebrand/i.test(
+        imageUrl
+      )
+    ) {
+      continue;
+    }
+
+    try {
+      return new URL(
+        imageUrl,
+        "https://learn.ncartmuseum.org"
+      ).toString();
+    } catch {
+      return imageUrl;
+    }
+  }
+
+  /*
+   * 3. Look for artwork images.
+   *
+   * Do NOT use the first <img> on the page,
+   * because that can be the NCMA navigation logo.
+   */
+  const imagePatterns = [
+    /<img[^>]+src=["']([^"']+)["'][^>]*>/gi,
+
+    /<img[^>]+data-src=["']([^"']+)["'][^>]*>/gi,
+
+    /<img[^>]+data-lazy-src=["']([^"']+)["'][^>]*>/gi,
+  ];
+
+  for (
+    const pattern of imagePatterns
+  ) {
+    let match: RegExpExecArray | null;
+
+    while (
+      (match = pattern.exec(html)) !== null
+    ) {
+      const imageUrl =
+        match[1].trim();
+
+      /*
+       * Skip logos and other obvious
+       * site/navigation images.
+       */
+      if (
+        /Learn-logo|logo-rebrand|logo|icon|avatar/i.test(
+          imageUrl
+        )
+      ) {
+        continue;
+      }
+
+      try {
+        return new URL(
+          imageUrl,
+          "https://learn.ncartmuseum.org"
+        ).toString();
+      } catch {
+        return imageUrl;
+      }
     }
   }
 
@@ -331,18 +429,17 @@ function extractLabeledValue(
       .join("|");
 
   /*
-   * Look for the label and capture only the
-   * text before the next known field label.
+   * Capture EVERYTHING between the field label
+   * and the next known field label.
    *
-   * The important part is that NCMA may have
-   * navigation/link elements such as "Tags"
-   * between Artist and the actual artist name.
+   * This is important because the artist name
+   * may be inside an <a> element.
    */
   const pattern =
     new RegExp(
-      `${escapedLabel}[\\s\\S]*?(?:<[^>]+>\\s*)*` +
-        `([^<]*?)` +
-        `\\s*(?=${escapedNext}|$)`,
+      `${escapedLabel}\\s*` +
+        `([\\s\\S]*?)` +
+        `(?=${escapedNext}|$)`,
       "i"
     );
 
@@ -354,11 +451,11 @@ function extractLabeledValue(
   }
 
   let value =
-    cleanText(match[1]);
+    stripHtml(match[1]);
 
   /*
-   * Remove "Tags" if it was accidentally captured
-   * as part of the value.
+   * Remove NCMA navigation/metadata words that
+   * can appear around the actual artist name.
    */
   value = value
     .replace(
@@ -366,13 +463,21 @@ function extractLabeledValue(
       ""
     )
     .replace(
-      /\s+Tags\s*$/i,
+      /\s+Tags\s*/gi,
+      " "
+    )
+    .replace(
+      /\s+Nationality\s+.*$/i,
+      ""
+    )
+    .replace(
+      /\s+Birth\/Death\s+.*$/i,
       ""
     )
     .trim();
 
   /*
-   * Reject obvious navigation results.
+   * Reject obvious navigation contamination.
    */
   if (
     value.length > 300 ||
@@ -537,7 +642,7 @@ function extractNCMAData(
     extractJsonLd(html);
 
   /*
-   * First get clean page-level metadata.
+   * Page-level metadata
    */
   let title =
     extractTitle(html);
@@ -552,6 +657,26 @@ function extractNCMAData(
       ]
     );
 
+  /*
+   * NCMA JSON-LD sometimes includes
+   * Nationality and Birth/Death after
+   * the artist name.
+   */
+  artist = artist
+    .replace(
+      /\s+Nationality\b[\s\S]*$/i,
+      ""
+    )
+    .replace(
+      /\s+Birth\/Death\b[\s\S]*$/i,
+      ""
+    )
+    .replace(
+      /\s+Tags\b[\s\S]*$/i,
+      ""
+    )
+    .trim();
+
   let created =
     findJsonValue(
       jsonLd,
@@ -562,61 +687,47 @@ function extractNCMAData(
     );
 
   /*
-   * Look only at the main artwork section.
+   * Get the main artwork section BEFORE
+   * extracting fields from it.
    */
   const artworkSection =
     extractArtworkSection(html);
 
   /*
-   * -------------------------------------------------------
-   * IMPORTANT:
-   * NCMA pages have a lot of navigation containing the
-   * word "Artist". Therefore, first extract the artwork
-   * metadata from the visible Created -> Artist sequence.
-   * -------------------------------------------------------
+   * Nationality
    */
-
-  const cleanSectionText =
-    cleanText(artworkSection);
-
-  /*
-   * Example NCMA text:
-   *
-   * Statue of Hercules
-   * Created
-   * Late 18th century
-   * Artist
-   * Unknown Roman Artist
-   * Dimensions
-   * ...
-   */
-
-  const metadataMatch =
-    cleanSectionText.match(
-      /Created\s+(.+?)\s+Artist\s+(.+?)\s+(?=Dimensions|Medium|Credit|Object Number|Culture|Classification|Department|Key Ideas|Learn More)/i
+  let nationality =
+    extractLabeledValue(
+      artworkSection,
+      "Nationality",
+      [
+        "Birth/Death",
+        "Created",
+        "Medium",
+        "Dimensions",
+        "Classification",
+        "Department",
+      ]
     );
 
-  if (metadataMatch) {
-    const extractedCreated =
-      metadataMatch[1].trim();
-
-    const extractedArtist =
-      metadataMatch[2].trim();
-
-    if (extractedCreated) {
-      created =
-        extractedCreated;
-    }
-
-    if (extractedArtist) {
-      artist =
-        extractedArtist;
-    }
-  }
+  /*
+   * Birth / Death
+   */
+  let birthDeath =
+    extractLabeledValue(
+      artworkSection,
+      "Birth/Death",
+      [
+        "Created",
+        "Medium",
+        "Dimensions",
+        "Classification",
+        "Department",
+      ]
+    );
 
   /*
-   * If the Created -> Artist pattern did not work,
-   * use the existing labeled extraction as a fallback.
+   * Created
    */
   if (!created) {
     created =
@@ -634,108 +745,66 @@ function extractNCMAData(
       );
   }
 
-  if (!artist) {
-    /*
-    * NCMA sometimes places the artist name inside
-    * a link after the "Artist" label and before
-    * "Nationality" / "Birth/Death".
-    *
-    * Example:
-    *
-    * Artist
-    * Tags
-    * John Singleton Copley
-    * Nationality
-    * American
-    * Birth/Death
-    * 1738-1815
-    *
-    * Or:
-    *
-    * Artist
-    * Tags
-    * Auguste Rodin
-    */
-
-    const artistPattern =
-      /Artist[\s\S]*?(?:Tags[\s\S]*?)?(?:<a[^>]*>)?\s*([^<\r\n]+?)\s*(?=<\/a>|Nationality|Birth\/Death|Created|Medium|Dimensions|Tags|$)/i;
-
-    const artistMatch =
-      artworkSection.match(
-        artistPattern
-      );
-
-    if (artistMatch?.[1]) {
-      artist =
-        cleanText(
-          artistMatch[1]
-        );
-    }
-  }
-
-/*
- * NCMA sometimes does not place the artist
- * name immediately after the "Artist" heading.
- *
- * Example:
- *
- * Artist
- * Nationality
- * French
- * Birth/Death
- * 1840-1917
- *
- * The artist name may appear later in the
- * artwork page as:
- *
- * Artist
- * Auguste Rodin
- *
- * Try to find the artist link directly.
- */
-  if (!artist) {
-    const artistLinkMatch =
-      artworkSection.match(
-        /<a[^>]+href=["'][^"']*\/artists?\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
-      );
-
-    if (artistLinkMatch?.[1]) {
-      artist =
-        stripHtml(
-          artistLinkMatch[1]
-        );
-    }
-  }
-
   /*
-   * Remove accidental navigation text.
+   * Artist
    */
-  if (
-    artist &&
-    /^Tags\b/i.test(artist)
-  ) {
-    artist = artist
-      .replace(
-        /^Tags\s*/i,
-        ""
-      )
-      .trim();
+  if (!artist) {
+    const artistLinks = [
+      ...artworkSection.matchAll(
+        /href=["'][^"']*\/artists\/[^"']*["'][^>]*>\s*([^<]+?)\s*<\/a>/gi
+      ),
+    ];
+
+    for (const match of artistLinks) {
+      const candidate = cleanText(
+        match[1] || ""
+      );
+
+      /*
+      * Ignore the NCMA navigation link "Artists".
+      */
+      if (
+        !candidate ||
+        /^artists$/i.test(candidate) ||
+        /^artist$/i.test(candidate) ||
+        /^tags$/i.test(candidate)
+      ) {
+        continue;
+      }
+
+      artist = candidate;
+      break;
+    }
   }
 
   if (
-    created &&
-    (
-      created.length > 100 ||
-      /Exhibitions|Spaces|Programs|Lesson Plans|Park East|West Building/i.test(
-        created
-      )
+    !artist ||
+    /^(skip to content|tags|nationality|birth\/death)$/i.test(
+      artist.trim()
     )
   ) {
-    created = "";
+    artist = "";
   }
+  /*
+   * Clean artist one more time.
+   */
+  artist = artist
+    .replace(
+      /^Tags\s*/i,
+      ""
+    )
+    .replace(
+      /\s+Nationality\b[\s\S]*$/i,
+      ""
+    )
+    .replace(
+      /\s+Birth\/Death\b[\s\S]*$/i,
+      ""
+    )
+    .trim();
 
   /*
-   * Additional fields.
+   * Medium
    */
   const medium =
     extractLabeledValue(
@@ -750,6 +819,9 @@ function extractNCMAData(
       ]
     );
 
+  /*
+   * Dimensions
+   */
   const dimensions =
     extractLabeledValue(
       artworkSection,
@@ -763,6 +835,9 @@ function extractNCMAData(
       ]
     );
 
+  /*
+   * Classification
+   */
   const classification =
     extractLabeledValue(
       artworkSection,
@@ -776,6 +851,9 @@ function extractNCMAData(
       ]
     );
 
+  /*
+   * Department
+   */
   const department =
     extractLabeledValue(
       artworkSection,
@@ -788,6 +866,9 @@ function extractNCMAData(
       ]
     );
 
+  /*
+   * Object Number
+   */
   const objectNumber =
     extractLabeledValue(
       artworkSection,
@@ -801,7 +882,7 @@ function extractNCMAData(
     );
 
   /*
-   * Description / Key Ideas
+   * Key Ideas
    */
   let description = "";
 
@@ -828,7 +909,8 @@ function extractNCMAData(
   }
 
   /*
-   * Clean obvious navigation contamination.
+   * Prevent navigation text from
+   * becoming the artwork description.
    */
   if (
     /Exhibitions\s+Spaces\s+Park/i.test(
@@ -838,46 +920,42 @@ function extractNCMAData(
     description = "";
   }
 
+  /*
+   * Final result.
+   */
   return {
-    title: cleanArtworkTitle(
-      title
-    ),
+    title:
+      cleanArtworkTitle(title),
 
-    artist: cleanText(
-      artist
-    ),
+    artist:
+      cleanText(artist),
 
-    created: cleanText(
-      created
-    ),
+    nationality:
+      cleanText(nationality),
 
-    medium: cleanText(
-      medium
-    ),
+    birthDeath:
+      cleanText(birthDeath),
 
-    dimensions: cleanText(
-      dimensions
-    ),
+    created:
+      cleanText(created),
+
+    medium:
+      cleanText(medium),
+
+    dimensions:
+      cleanText(dimensions),
 
     classification:
-      cleanText(
-        classification
-      ),
+      cleanText(classification),
 
     department:
-      cleanText(
-        department
-      ),
+      cleanText(department),
 
     objectNumber:
-      cleanText(
-        objectNumber
-      ),
+      cleanText(objectNumber),
 
     description:
-      cleanText(
-        description
-      ),
+      cleanText(description),
 
     imageUrl:
       extractImageUrl(html),

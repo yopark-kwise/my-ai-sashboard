@@ -11,8 +11,12 @@ type Artwork = {
   id: string;
   title?: string;
   artist?: string;
+  nationality?: string;
+  birthDeath?: string;
+  created?: string;
   ncmaLink?: string;
   keyIdeas?: string;
+  imageUrl?: string;
 };
 
 type ArtworkActivity = {
@@ -341,13 +345,14 @@ export default function TourPage() {
 
       const artwork: Artwork = {
         id: `artwork-${Date.now()}`,
-        title:
-          result.ncma.title || "",
-        artist:
-          result.ncma.artist || "",
+        title: result.ncma.title || "",
+        artist: result.ncma.artist || "",
         ncmaLink: link,
-        keyIdeas:
-          result.ncma.description || "",
+        keyIdeas: result.ncma.description || "",
+        imageUrl: result.ncma.imageUrl || "",
+        nationality: result.ncma.nationality || "",
+        birthDeath: result.ncma.birthDeath || "",
+        created: result.ncma.created || "",
       };
 
       /*
@@ -809,43 +814,81 @@ export default function TourPage() {
                         {index + 1}
                       </div>
 
-                      <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 flex-1 items-center gap-4">
 
-                        <h3 className="font-semibold text-gray-900">
-                          {artwork.title || "Untitled artwork"}
+                        {/* Artwork thumbnail */}
+                        {artwork.imageUrl ? (
+                          <img
+                            src={artwork.imageUrl}
+                            alt={artwork.title || "Artwork"}
+                            className="h-20 w-20 shrink-0 rounded-md object-cover border"
+                          />
+                        ) : (
+                          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md border bg-gray-100 text-xs text-gray-400">
+                            No image
+                          </div>
+                        )}
 
-                          {artwork.artist && (
-                            <span className="font-normal text-gray-600">
-                              {" — "}
-                              {artwork.artist}
-                            </span>
-                          )}
-                        </h3>
+                        {/* Artwork information */}
+                        <div className="min-w-0 flex-1">
 
-                        <div className="mt-1 flex items-center gap-4">
+                            <h3 className="font-semibold text-gray-900">
+                              {artwork.title || "Untitled artwork"}
 
-                          {artwork.ncmaLink && (
-                            <a
-                              href={artwork.ncmaLink}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-sm text-blue-600 hover:underline"
+                              {artwork.created && (
+                                <>
+                                  {" ("}
+                                  {artwork.created}
+                                  {")"}
+                                </>
+                              )}
+
+                              {artwork.artist && (
+                                <>
+                                  {" — "}
+                                  {artwork.artist}
+                                </>
+                              )}
+
+                              {artwork.nationality && (
+                                <>
+                                  {", "}
+                                  {artwork.nationality}
+                                </>
+                              )}
+
+                              {artwork.birthDeath && (
+                                <>
+                                  {", "}
+                                  {artwork.birthDeath}
+                                </>
+                              )}
+                            </h3>
+
+                          <div className="mt-1 flex items-center gap-4">
+
+                            {artwork.ncmaLink && (
+                              <a
+                                href={artwork.ncmaLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-sm text-blue-600 hover:underline"
+                              >
+                                NCMA page ↗
+                              </a>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                removeArtwork(artwork.id)
+                              }
+                              className="text-sm text-red-600 hover:underline"
                             >
-                              NCMA page ↗
-                            </a>
-                          )}
+                              Remove
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              removeArtwork(
-                                artwork.id
-                              )
-                            }
-                            className="text-sm text-red-600 hover:underline"
-                          >
-                            Remove
-                          </button>
+                          </div>
 
                         </div>
 
