@@ -8,6 +8,7 @@ type NCMAData = {
   created: string;
   nationality: string;
   birthDeath: string;
+  viewStatus: string;
   medium: string;
   dimensions: string;
   classification: string;
@@ -412,6 +413,43 @@ function extractLabeledValue(
   label: string,
   nextLabels: string[]
 ): string {
+  /*
+   * =========================================================
+   * SPECIAL CASE: ON VIEW
+   * =========================================================
+   *
+   * Collection pages have:
+   *
+   *   On View
+   *   On view
+   *
+   * or:
+   *
+   *   On View
+   *   Not on view
+   *
+   * "On View" is the field label.
+   * Its value is stored in the following
+   * detailFieldValue element.
+   *
+   * Do not hard-code the possible values.
+   */
+  if (/^On\s+View$/i.test(label)) {
+    const onViewPattern =
+      /On\s+View[\s\S]*?<span[^>]*class=["'][^"']*detailFieldValue[^"']*["'][^>]*>([\s\S]*?)<\/span>/i;
+
+    const onViewMatch =
+      html.match(onViewPattern);
+
+    if (onViewMatch?.[1]) {
+      return cleanText(
+        onViewMatch[1]
+      );
+    }
+
+    return "";
+  }
+
   const escapedLabel =
     label.replace(
       /[.*+?^${}()|[\]\\]/g,
@@ -778,18 +816,102 @@ function isValidArtist(
       : extractMeta(html, "og:title");
 
     /*
-    * ARTIST
+    * ARTIST / NATIONALITY / BIRTH-DEATH
     *
-    * Collection site uses:
-    * /people/518/luis-egidio-melendez
+    * Collection page has these together:
+    *
+    * Artist
+    * Jan Lievens
+    * Dutch, 1607–1674
     */
-    const artistMatch = html.match(
-      /<div[^>]*class=["'][^"']*peopleField[^"']*["'][\s\S]*?<span[^>]*class=["'][^"']*detailFieldValue[^"']*["'][^>]*>[\s\S]*?<a[^>]*href=["'][^"']*\/people\/[^"']*["'][^>]*>[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i
+
+    let artist = "";
+    let nationality = "";
+    let birthDeath = "";
+
+    const peopleFieldMatch = html.match(
+      /<div[^>]*class=["'][^"']*peopleField[^"']*["'][\s\S]*?<\/div>/i
     );
 
-    const artist = artistMatch?.[1]
-      ? cleanText(artistMatch[1])
-      : "";
+    if (peopleFieldMatch?.[0]) {
+      const peopleField =
+        peopleFieldMatch[0];
+
+      /*
+      * Get artist from the /people/ link.
+      */
+      const artistMatch =
+        peopleField.match(
+          /<a[^>]+href=["'][^"']*\/people\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/i
+        );
+
+      if (artistMatch?.[1]) {
+        artist =
+          cleanText(
+            artistMatch[1]
+          );
+      }
+
+      /*
+      * Get the complete visible text
+      * from the Artist field.
+      */
+      const peopleText =
+        cleanText(
+          peopleField
+        );
+
+      /*
+      * Remove the artist name.
+      *
+      * Example:
+      *
+      * Jan Lievens Dutch, 1607–1674
+      *
+      * becomes:
+      *
+      * Dutch, 1607–1674
+      */
+      let details =
+        peopleText;
+
+      if (artist) {
+        details =
+          details
+            .replace(
+              artist,
+              ""
+            )
+            .trim();
+      }
+
+      /*
+      * Split:
+      *
+      * Dutch, 1607–1674
+      *
+      * into:
+      *
+      * nationality = Dutch
+      * birthDeath  = 1607–1674
+      */
+      const detailsMatch =
+        details.match(
+          /^([^,]+),\s*(.+)$/
+        );
+
+      if (detailsMatch) {
+        nationality =
+          cleanText(
+            detailsMatch[1]
+          );
+
+        birthDeath =
+          cleanText(
+            detailsMatch[2]
+          );
+      }
+    }
 
     /*
     * DATE
@@ -919,13 +1041,38 @@ function isValidArtist(
         }
       }
     }
-      
+
+    /*
+      * =========================================================
+      * VIEW STATUS
+      * =========================================================
+      *
+      * "On View" is the field label.
+      * Extract only the value that follows it.
+      */
+
+      const viewStatus =
+        extractLabeledValue(
+          html,
+          "On View",
+          [
+            "Artist",
+            "Date",
+            "Medium",
+            "Dimensions",
+            "Classifications",
+            "Credit Line",
+            "Object number",
+          ]
+        );
+        
     return {
       title: cleanArtworkTitle(title),
       artist: cleanText(artist),
       created: cleanText(created),
-      nationality: "",
-      birthDeath: "",
+      nationality: cleanText(nationality),
+      birthDeath: cleanText(birthDeath),
+      viewStatus,
       medium: cleanText(medium),
       dimensions: cleanText(dimensions),
       classification: cleanText(classification),
@@ -1326,6 +1473,9 @@ function isValidArtist(
         cleanText(
           artist
         ),
+
+      viewStatus:
+        "Unknown view status",
 
       nationality:
         artist

@@ -14,6 +14,7 @@ type Artwork = {
   nationality?: string;
   birthDeath?: string;
   created?: string;
+  viewStatus?: string;
   ncmaLink?: string;
   keyIdeas?: string;
   imageUrl?: string;
@@ -353,6 +354,7 @@ export default function TourPage() {
         nationality: result.ncma.nationality || "",
         birthDeath: result.ncma.birthDeath || "",
         created: result.ncma.created || "",
+        viewStatus: result.ncma.viewStatus || "",
       };
 
       /*
@@ -909,7 +911,10 @@ export default function TourPage() {
                                   {artwork.nationality && (
                                     <>
                                       {", "}
-                                      {artwork.nationality}
+                                      {artwork.nationality.replace(
+                                        /^Artist\s*/i,
+                                        ""
+                                      )}
                                     </>
                                   )}
 
@@ -923,6 +928,13 @@ export default function TourPage() {
                               ) : (
                                 "Unknown artist"
                               )}
+
+                              {artwork.viewStatus && (
+                                <span className="ml-2">
+                                  {artwork.viewStatus}
+                                </span>
+                              )}
+
                             </h3>
 
                           <div className="mt-1 flex items-center gap-4">
@@ -934,7 +946,9 @@ export default function TourPage() {
                                 rel="noreferrer"
                                 className="text-sm text-blue-600 hover:underline"
                               >
-                                NCMA page ↗
+                                {artwork.ncmaLink.includes("collection.ncartmuseum.org")
+                                  ? "NCMA Collection ↗"
+                                  : "NCMA Learn ↗"}
                               </a>
                             )}
 

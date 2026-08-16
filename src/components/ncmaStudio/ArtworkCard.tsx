@@ -82,7 +82,9 @@ export default function ArtworkCard({
                 rel="noreferrer"
                 className="text-sm text-blue-600 hover:underline"
               >
-                NCMA page ↗
+                {artwork.ncmaLink.includes("collection.ncartmuseum.org")
+                  ? "NCMA Collection ↗"
+                  : "NCMA Learn ↗"}
               </a>
             )}
 
