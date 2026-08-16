@@ -745,6 +745,197 @@ function isValidArtist(
    EXTRACT NCMA DATA
    ========================================================= */
 
+  function extractNCMACollectionData(
+    html: string,
+    baseUrl: string
+  ): NCMAData {
+    const getField = (
+      className: string
+    ): string => {
+      const pattern = new RegExp(
+        `<div[^>]*class=["'][^"']*${className}[^"']*["'][^>]*>([\\s\\S]*?)<\\/div>`,
+        "i"
+      );
+
+      const match = html.match(pattern);
+
+      if (!match?.[1]) {
+        return "";
+      }
+
+      return cleanText(match[1]);
+    };
+
+    /*
+    * TITLE
+    */
+    const titleMatch = html.match(
+      /<div[^>]*property=["']name["'][^>]*itemprop=["']name["'][^>]*class=["'][^"']*titleField[^"']*["'][^>]*>[\s\S]*?<h1[^>]*>([\s\S]*?)<\/h1>/i
+    );
+
+    const title = titleMatch?.[1]
+      ? cleanText(titleMatch[1])
+      : extractMeta(html, "og:title");
+
+    /*
+    * ARTIST
+    *
+    * Collection site uses:
+    * /people/518/luis-egidio-melendez
+    */
+    const artistMatch = html.match(
+      /<div[^>]*class=["'][^"']*peopleField[^"']*["'][\s\S]*?<span[^>]*class=["'][^"']*detailFieldValue[^"']*["'][^>]*>[\s\S]*?<a[^>]*href=["'][^"']*\/people\/[^"']*["'][^>]*>[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i
+    );
+
+    const artist = artistMatch?.[1]
+      ? cleanText(artistMatch[1])
+      : "";
+
+    /*
+    * DATE
+    */
+    const dateMatch = html.match(
+      /<span[^>]*property=["']dateCreated["'][^>]*itemprop=["']dateCreated["'][^>]*class=["'][^"']*detailFieldValue[^"']*["'][^>]*>([\s\S]*?)<\/span>/i
+    );
+
+    const created = dateMatch?.[1]
+      ? cleanText(dateMatch[1])
+      : "";
+
+    /*
+    * MEDIUM
+    */
+    const mediumMatch = html.match(
+      /<span[^>]*property=["']artMedium["'][^>]*itemprop=["']artMedium["'][^>]*class=["'][^"']*detailFieldValue[^"']*["'][^>]*>([\s\S]*?)<\/span>/i
+    );
+
+    const medium = mediumMatch?.[1]
+      ? cleanText(mediumMatch[1])
+      : "";
+
+    /*
+    * DIMENSIONS
+    */
+    const dimensions =
+      getField("dimensionsField");
+
+    /*
+    * CLASSIFICATION
+    */
+    const classificationMatch = html.match(
+      /<span[^>]*property=["']artForm["'][^>]*itemprop=["']artForm["'][^>]*class=["'][^"']*detailFieldValue[^"']*["'][^>]*>([\s\S]*?)<\/span>/i
+    );
+
+    const classification =
+      classificationMatch?.[1]
+        ? cleanText(classificationMatch[1])
+        : "";
+
+    /*
+    * OBJECT NUMBER
+    */
+    const objectNumber =
+      getField("invnoField");
+
+    /*
+    * DESCRIPTION / LABEL TEXT
+    */
+    const description =
+      getField("labelTextField");
+
+    /*
+    * IMAGE
+    *
+    * Try Open Graph first because the Collection page
+    * normally identifies the artwork image there.
+    *
+    * If that is unavailable, look through <img> tags
+    * and skip obvious navigation/logo images.
+    */
+    let imageUrl = "";
+
+    const ogImage = extractMeta(
+      html,
+      "og:image"
+    );
+
+    if (
+      ogImage &&
+      !/logo|icon|avatar|favicon/i.test(
+        ogImage
+      )
+    ) {
+      try {
+        imageUrl = new URL(
+          ogImage,
+          baseUrl
+        ).toString();
+      } catch {
+        imageUrl = ogImage;
+      }
+    }
+
+    if (!imageUrl) {
+      const imagePatterns = [
+        /<img[^>]+src=["']([^"']+)["'][^>]*>/gi,
+        /<img[^>]+data-src=["']([^"']+)["'][^>]*>/gi,
+        /<img[^>]+data-lazy-src=["']([^"']+)["'][^>]*>/gi,
+      ];
+
+      for (const pattern of imagePatterns) {
+        let match: RegExpExecArray | null;
+
+        while (
+          (match = pattern.exec(html)) !== null
+        ) {
+          const candidate =
+            match[1].trim();
+
+          if (
+            !candidate ||
+            /logo|icon|avatar|favicon|placeholder/i.test(
+              candidate
+            )
+          ) {
+            continue;
+          }
+
+          try {
+            imageUrl = new URL(
+              candidate,
+              baseUrl
+            ).toString();
+          } catch {
+            imageUrl = candidate;
+          }
+
+          if (imageUrl) {
+            break;
+          }
+        }
+
+        if (imageUrl) {
+          break;
+        }
+      }
+    }
+      
+    return {
+      title: cleanArtworkTitle(title),
+      artist: cleanText(artist),
+      created: cleanText(created),
+      nationality: "",
+      birthDeath: "",
+      medium: cleanText(medium),
+      dimensions: cleanText(dimensions),
+      classification: cleanText(classification),
+      department: "",
+      objectNumber: cleanText(objectNumber),
+      description: cleanText(description),
+      imageUrl,
+    };
+  }
+
   function extractNCMAData(
     html: string
   ): NCMAData {
@@ -1323,15 +1514,13 @@ export async function POST(
       url.hostname.toLowerCase();
 
     if (
-      hostname !==
-        "learn.ncartmuseum.org" &&
-      hostname !==
-        "www.learn.ncartmuseum.org"
+      hostname !== "learn.ncartmuseum.org" &&
+      hostname !== "www.learn.ncartmuseum.org" &&
+      hostname !== "collection.ncartmuseum.org"
     ) {
       return Response.json(
         {
-          error:
-            "Please provide an NCMA Learn artwork link.",
+          error: "Please provide an NCMA artwork link.",
         },
         {
           status: 400,
@@ -1390,7 +1579,12 @@ export async function POST(
     }
 
     const ncma =
-      extractNCMAData(html);
+      hostname === "collection.ncartmuseum.org"
+        ? extractNCMACollectionData(
+            html,
+            url.toString()
+          )
+        : extractNCMAData(html);
 
     if (!ncma.title) {
       console.error(
