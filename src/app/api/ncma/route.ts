@@ -492,8 +492,24 @@ function extractLabeledValue(
     stripHtml(match[1]);
 
   /*
+   * Artist values must be preserved exactly.
+   *
+   * If NCMA provides:
+   *   Unknown Roman Artist
+   *
+   * or:
+   *   Attributed to the Three Line Group
+   *
+   * do not shorten, replace, or otherwise modify
+   * the artist value.
+   */
+  if (/^Artist$/i.test(label)) {
+    return value.trim();
+  }
+
+  /*
    * Remove NCMA navigation/metadata words that
-   * can appear around the actual artist name.
+   * can appear around the actual field value.
    */
   value = value
     .replace(
@@ -553,7 +569,7 @@ function extractArtist(
   jsonLd: unknown[]
 ): string {
   /*
-   * 1. Try JSON-LD first.
+   * 1. JSON-LD
    */
   const jsonArtist =
     findJsonValue(
@@ -568,24 +584,20 @@ function extractArtist(
     jsonArtist &&
     isValidArtist(jsonArtist)
   ) {
-    return jsonArtist;
+    return cleanText(jsonArtist);
   }
 
   /*
-   * 2. NCMA artwork pages use an Elementor
-   * heading containing exactly "Artist",
-   * followed by a shortcode/taxonomy block.
+   * 2. Find the actual "Artist" heading.
    *
-   * Example:
+   * NCMA may use:
    *
-   * <span ...>Artist</span>
-   * ...
-   * <a ...>
-   *   Ubaldo Gandolfi
-   * </a>
+   * <span class="elementor-heading-title">Artist</span>
    *
-   * We search AFTER the actual Artist heading,
-   * not the navigation menu.
+   * After the heading, the value can be either:
+   *
+   * - an artist link
+   * - plain text such as "Unknown Roman Artist"
    */
   const artistHeadingPattern =
     /<span[^>]*class=["'][^"']*elementor-heading-title[^"']*["'][^>]*>\s*Artist\s*<\/span>/i;
@@ -601,20 +613,18 @@ function extractArtist(
       headingMatch[0].length;
 
     /*
-     * Only inspect the HTML immediately after
-     * the Artist heading.
-     *
-     * Stop before the next major metadata heading.
+     * Limit the search to the Artist metadata area.
+     * Do not scan thousands of characters into unrelated
+     * page content, CSS, or navigation.
      */
     const afterArtist =
       artworkSection.substring(
         startIndex,
-        startIndex + 5000
+        startIndex + 1500
       );
 
     /*
-     * NCMA stores the actual artist in a link
-     * whose URL contains /artists/?...
+     * 2a. Look for the normal NCMA artist link.
      */
     const artistLinkMatches = [
       ...afterArtist.matchAll(
@@ -635,41 +645,57 @@ function extractArtist(
       if (
         candidate &&
         isValidArtist(candidate) &&
-        !/^artists?$/i.test(candidate) &&
-        !/^italian$/i.test(candidate) &&
-        !/^european$/i.test(candidate)
+        !/^(artists?|italian|european)$/i.test(
+          candidate
+        )
       ) {
         return candidate;
       }
     }
 
     /*
-     * Some NCMA pages may not put the artist
-     * in an /artists/ link. Try the first useful
-     * text inside the shortcode area.
+     * 2b. Look for plain text inside the Artist
+     * metadata area.
+     *
+     * This handles:
+     *
+     * Artist
+     * Unknown Roman Artist
      */
-    const textMatches = [
-      ...afterArtist.matchAll(
-        /<span[^>]*class=["'][^"']*taxonomy-link-item[^"']*["'][^>]*>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/gi
-      ),
-    ];
+    const plainText =
+      cleanText(
+        stripHtml(
+          afterArtist
+        )
+      );
 
-    for (
-      const match of textMatches
+    /*
+     * Remove everything after the next metadata label.
+     */
+    const plainArtistMatch =
+      plainText.match(
+        /^(.+?)(?=\s+(?:Tags|Nationality|Birth\/Death|Created|Medium|Dimensions|Classification|Department|Object Number|Credit|Key Ideas|Learn More)\b|$)/i
+      );
+
+    if (
+      plainArtistMatch?.[1]
     ) {
       const candidate =
         cleanText(
-          stripHtml(
-            match[1] || ""
-          )
+          plainArtistMatch[1]
         );
 
       if (
         candidate &&
-        isValidArtist(candidate) &&
-        !/^artists?$/i.test(candidate) &&
-        !/^italian$/i.test(candidate) &&
-        !/^european$/i.test(candidate)
+        !/^(artist|artists)$/i.test(
+          candidate
+        ) &&
+        !/^(tags|nationality|birth\/death|created|medium|dimensions|classification|department|object number|credit|key ideas|learn more)$/i.test(
+          candidate
+        ) &&
+        !/^\-?wiki\s+header/i.test(
+          candidate
+        )
       ) {
         return candidate;
       }
@@ -677,8 +703,10 @@ function extractArtist(
   }
 
   /*
-   * 3. Fallback: look for an explicit Artist
-   * label in the artwork section.
+   * 3. Explicit Artist label fallback.
+   *
+   * This is important for pages where the Artist heading
+   * is not an Elementor heading.
    */
   const labeledArtist =
     extractLabeledValue(
@@ -701,19 +729,37 @@ function extractArtist(
     );
 
   if (
-    labeledArtist &&
-    isValidArtist(labeledArtist)
+    labeledArtist
   ) {
-    return labeledArtist;
+    const candidate =
+      cleanText(
+        labeledArtist
+      );
+
+    /*
+     * Preserve values such as:
+     * "Unknown Roman Artist"
+     */
+    if (
+      candidate &&
+      !/^(artist|artists)$/i.test(
+        candidate
+      ) &&
+      !/^\-?wiki\s+header/i.test(
+        candidate
+      )
+    ) {
+      return candidate;
+    }
   }
 
   /*
-   * 4. Final fallback: look for an artist link
-   * anywhere in the artwork section.
+   * 4. Final fallback: only use a genuine NCMA
+   * artist link.
    */
   const artistLinks = [
     ...artworkSection.matchAll(
-      /<a[^>]+href=["'][^"']*\/artists\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi
+      /<a[^>]+href=["'][^"']*\/artists\/\?_keyword_search=[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi
     ),
   ];
 
@@ -729,15 +775,15 @@ function extractArtist(
 
     if (
       candidate &&
-      isValidArtist(candidate) &&
-      !/^artists?$/i.test(candidate) &&
-      !/^italian$/i.test(candidate) &&
-      !/^european$/i.test(candidate)
+      isValidArtist(candidate)
     ) {
       return candidate;
     }
   }
 
+  /*
+   * No artist found.
+   */
   return "";
 }
 
@@ -1083,233 +1129,122 @@ function isValidArtist(
     };
   }
 
-  function extractNCMAData(
-    html: string
-  ): NCMAData {
-    const jsonLd =
-      extractJsonLd(html);
+function extractNCMAData(
+  html: string
+): NCMAData {
+  const jsonLd =
+    extractJsonLd(html);
 
-    /*
-    * =========================================================
-    * TITLE
-    * =========================================================
-    */
+  /*
+   * =========================================================
+   * TITLE
+   * =========================================================
+   */
 
-    const title =
-      extractTitle(html);
+  const title =
+    extractTitle(html);
 
-    /*
-    * =========================================================
-    * MAIN ARTWORK SECTION
-    * =========================================================
-    */
+  /*
+   * =========================================================
+   * MAIN ARTWORK SECTION
+   * =========================================================
+   */
 
-    const artworkSection =
-      extractArtworkSection(html);
+  const artworkSection =
+    extractArtworkSection(html);
 
-    /*
-    * =========================================================
-    * ARTIST
-    * =========================================================
-    *
-    * IMPORTANT:
-    *
-    * On NCMA pages the actual artist link looks like:
-    *
-    * /artists/?_keyword_search=ubaldo-gandolfi
-    *
-    * Nationality links look like:
-    *
-    * /artists/?_nationalities=italian
-    *
-    * Therefore we specifically look for
-    * "_keyword_search" and NOT just "/artists/".
-    */
+  /*
+   * =========================================================
+   * ARTIST
+   * =========================================================
+   *
+   * Use the existing extractArtist() function.
+   *
+   * Do NOT duplicate artist extraction logic here.
+   */
 
-    let artist = "";
-
-    const artistLinkMatches = [
-      ...artworkSection.matchAll(
-        /<a[^>]+href=["'][^"']*\/artists\/\?_keyword_search=[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi
-      ),
-    ];
-
-    for (const match of artistLinkMatches) {
-      const candidate =
-        cleanText(
-          stripHtml(
-            match[1] || ""
-          )
-        );
-
-      if (
-        isValidArtist(candidate)
-      ) {
-        artist = candidate;
-        break;
-      }
-    }
-
-    /*
-    * =========================================================
-    * ARTIST FALLBACK: JSON-LD
-    * =========================================================
-    */
-
-    if (!artist) {
-      const jsonArtist =
-        findJsonValue(
-          jsonLd,
-          [
-            "artist",
-            "creator",
-          ]
-        );
-
-      if (
-        jsonArtist &&
-        isValidArtist(jsonArtist)
-      ) {
-        artist = jsonArtist;
-      }
-    }
-
-    /*
-    * =========================================================
-    * ARTIST CLEANUP
-    * =========================================================
-    */
-
-    artist =
-      cleanText(
-        artist
-      )
-        .replace(
-          /^Artist\s*/i,
-          ""
-        )
-        .replace(
-          /\s+Nationality\b[\s\S]*$/i,
-          ""
-        )
-        .replace(
-          /\s+Birth\/Death\b[\s\S]*$/i,
-          ""
-        )
-        .replace(
-          /\s+Tags\b[\s\S]*$/i,
-          ""
-        )
-        .trim();
-
-    /*
-    * Never allow field labels to become
-    * the artist.
-    */
-
-    if (
-      /^(artist|artists|tags|nationality|birth\/death|created|medium|dimensions|classification|department|object number|unknown|unknown artist)$/i.test(
-        artist
-      )
-    ) {
-      artist = "";
-    }
-
-    /*
-    * =========================================================
-    * NATIONALITY
-    * =========================================================
-    */
-
-    const nationality =
-      extractLabeledValue(
+  const artist =
+    cleanText(
+      extractArtist(
+        html,
         artworkSection,
-        "Nationality",
-        [
-          "Birth/Death",
-          "Created",
-          "Medium",
-          "Dimensions",
-          "Classification",
-          "Department",
-          "Object Number",
-          "Credit",
-          "Key Ideas",
-          "Learn More",
-        ]
-      );
+        jsonLd
+      )
+    );
 
-    /*
-    * =========================================================
-    * BIRTH / DEATH
-    * =========================================================
-    */
+  /*
+   * =========================================================
+   * NATIONALITY
+   * =========================================================
+   */
 
-    const birthDeath =
-      extractLabeledValue(
-        artworkSection,
+  const nationality =
+    extractLabeledValue(
+      artworkSection,
+      "Nationality",
+      [
         "Birth/Death",
-        [
-          "Created",
-          "Medium",
-          "Dimensions",
-          "Classification",
-          "Department",
-          "Object Number",
-          "Credit",
-          "Key Ideas",
-          "Learn More",
-        ]
-      );
-
-    /*
-    * =========================================================
-    * CREATED
-    * =========================================================
-    */
-
-    let created =
-      findJsonValue(
-        jsonLd,
-        [
-          "dateCreated",
-          "date",
-        ]
-      );
-
-    if (!created) {
-      created =
-        extractLabeledValue(
-          artworkSection,
-          "Created",
-          [
-            "Artist",
-            "Tags",
-            "Nationality",
-            "Birth/Death",
-            "Medium",
-            "Dimensions",
-            "Classification",
-            "Department",
-            "Object Number",
-            "Credit",
-            "Key Ideas",
-            "Learn More",
-          ]
-        );
-    }
-
-    /*
-    * =========================================================
-    * MEDIUM
-    * =========================================================
-    */
-
-    const medium =
-      extractLabeledValue(
-        artworkSection,
+        "Created",
         "Medium",
+        "Dimensions",
+        "Classification",
+        "Department",
+        "Object Number",
+        "Credit",
+        "Key Ideas",
+        "Learn More",
+      ]
+    );
+
+  /*
+   * =========================================================
+   * BIRTH / DEATH
+   * =========================================================
+   */
+
+  const birthDeath =
+    extractLabeledValue(
+      artworkSection,
+      "Birth/Death",
+      [
+        "Created",
+        "Medium",
+        "Dimensions",
+        "Classification",
+        "Department",
+        "Object Number",
+        "Credit",
+        "Key Ideas",
+        "Learn More",
+      ]
+    );
+
+  /*
+   * =========================================================
+   * CREATED
+   * =========================================================
+   */
+
+  let created =
+    findJsonValue(
+      jsonLd,
+      [
+        "dateCreated",
+        "date",
+      ]
+    );
+
+  if (!created) {
+    created =
+      extractLabeledValue(
+        artworkSection,
+        "Created",
         [
+          "Artist",
+          "Tags",
+          "Nationality",
+          "Birth/Death",
+          "Medium",
           "Dimensions",
           "Classification",
           "Department",
@@ -1319,219 +1254,259 @@ function isValidArtist(
           "Learn More",
         ]
       );
+  }
 
-    /*
-    * =========================================================
-    * DIMENSIONS
-    * =========================================================
-    */
+  /*
+   * =========================================================
+   * MEDIUM
+   * =========================================================
+   */
 
-    const dimensions =
-      extractLabeledValue(
-        artworkSection,
+  const medium =
+    extractLabeledValue(
+      artworkSection,
+      "Medium",
+      [
         "Dimensions",
-        [
-          "Medium",
-          "Classification",
-          "Department",
-          "Object Number",
-          "Credit",
-          "Key Ideas",
-          "Learn More",
-        ]
-      );
-
-    /*
-    * =========================================================
-    * CLASSIFICATION
-    * =========================================================
-    */
-
-    const classification =
-      extractLabeledValue(
-        artworkSection,
         "Classification",
-        [
-          "Department",
-          "Object Number",
-          "Credit",
-          "Key Ideas",
-          "Learn More",
-        ]
-      );
-
-    /*
-    * =========================================================
-    * DEPARTMENT
-    * =========================================================
-    */
-
-    const department =
-      extractLabeledValue(
-        artworkSection,
         "Department",
-        [
-          "Object Number",
-          "Credit",
-          "Key Ideas",
-          "Learn More",
-        ]
-      );
-
-    /*
-    * =========================================================
-    * OBJECT NUMBER
-    * =========================================================
-    */
-
-    const objectNumber =
-      extractLabeledValue(
-        artworkSection,
         "Object Number",
-        [
-          "Credit",
-          "Culture",
-          "Classification",
-          "Department",
-          "Key Ideas",
-          "Learn More",
-        ]
-      );
+        "Credit",
+        "Key Ideas",
+        "Learn More",
+      ]
+    );
 
-    /*
-    * =========================================================
-    * DESCRIPTION / KEY IDEAS
-    * =========================================================
-    */
+  /*
+   * =========================================================
+   * DIMENSIONS
+   * =========================================================
+   */
 
-    let description = "";
+  const dimensions =
+    extractLabeledValue(
+      artworkSection,
+      "Dimensions",
+      [
+        "Medium",
+        "Classification",
+        "Department",
+        "Object Number",
+        "Credit",
+        "Key Ideas",
+        "Learn More",
+      ]
+    );
 
-    const keyIdeasMatch =
-      artworkSection.match(
-        /Key Ideas([\s\S]*?)(?=Learn More|Additional Resources|<\/main>|<\/article>)/i
+  /*
+   * =========================================================
+   * CLASSIFICATION
+   * =========================================================
+   */
+
+  const classification =
+    extractLabeledValue(
+      artworkSection,
+      "Classification",
+      [
+        "Department",
+        "Object Number",
+        "Credit",
+        "Key Ideas",
+        "Learn More",
+      ]
+    );
+
+  /*
+   * =========================================================
+   * DEPARTMENT
+   * =========================================================
+   */
+
+  const department =
+    extractLabeledValue(
+      artworkSection,
+      "Department",
+      [
+        "Object Number",
+        "Credit",
+        "Key Ideas",
+        "Learn More",
+      ]
+    );
+
+  /*
+   * =========================================================
+   * OBJECT NUMBER
+   * =========================================================
+   */
+
+  const objectNumber =
+    extractLabeledValue(
+      artworkSection,
+      "Object Number",
+      [
+        "Credit",
+        "Culture",
+        "Classification",
+        "Department",
+        "Key Ideas",
+        "Learn More",
+      ]
+    );
+
+  /*
+   * =========================================================
+   * DESCRIPTION / KEY IDEAS
+   * =========================================================
+   */
+
+  let description = "";
+
+  const keyIdeasMatch =
+    artworkSection.match(
+      /Key Ideas([\s\S]*?)(?=Learn More|Additional Resources|<\/main>|<\/article>)/i
+    );
+
+  if (
+    keyIdeasMatch &&
+    keyIdeasMatch[1]
+  ) {
+    description =
+      stripHtml(
+        keyIdeasMatch[1]
       );
 
     if (
-      keyIdeasMatch &&
-      keyIdeasMatch[1]
+      description.length > 4000
     ) {
       description =
-        stripHtml(
-          keyIdeasMatch[1]
+        description.substring(
+          0,
+          4000
         );
-
-      if (
-        description.length > 4000
-      ) {
-        description =
-          description.substring(
-            0,
-            4000
-          );
-      }
     }
+  }
 
-    /*
-    * Prevent navigation text from becoming
-    * the artwork description.
-    */
+  /*
+   * =========================================================
+   * DESCRIPTION CLEANUP
+   * =========================================================
+   *
+   * Prevent navigation text from becoming
+   * the artwork description.
+   */
 
-    if (
-      /Exhibitions\s+Spaces\s+Park/i.test(
-        description
-      ) ||
-      /Programs\s+Upcoming\s+Events/i.test(
-        description
-      ) ||
-      /Lesson Plans\s+All Lesson Plans/i.test(
-        description
-      )
-    ) {
-      description = "";
-    }
+  if (
+    /Exhibitions\s+Spaces\s+Park/i.test(
+      description
+    ) ||
+    /Programs\s+Upcoming\s+Events/i.test(
+      description
+    ) ||
+    /Lesson Plans\s+All Lesson Plans/i.test(
+      description
+    )
+  ) {
+    description = "";
+  }
 
-    /*
-    * =========================================================
-    * FINAL RESULT
-    * =========================================================
-    *
-    * IMPORTANT:
-    *
-    * If the artist cannot be extracted,
-    * return an empty string.
-    *
-    * Do NOT return "Unknown artist" here.
-    */
+  /*
+   * =========================================================
+   * VIEW STATUS
+   * =========================================================
+   */
 
-    return {
-      title:
-        cleanArtworkTitle(
-          title
-        ),
+  const viewStatus =
+    "Unknown view status";
 
-      artist:
-        cleanText(
-          artist
-        ),
+  /*
+   * =========================================================
+   * IMAGE
+   * =========================================================
+   */
 
-      viewStatus:
-        "Unknown view status",
+  const imageUrl =
+    extractImageUrl(
+      html
+    );
 
-      nationality:
+  /*
+   * =========================================================
+   * FINAL RESULT
+   * =========================================================
+   *
+   * If the artist cannot be extracted,
+   * extractArtist() returns an empty string.
+   *
+   * Do NOT return "Unknown artist".
+   */
+
+  return {
+    title:
+      cleanArtworkTitle(
+        title
+      ),
+
+    artist:
+      cleanText(
         artist
-          ? cleanText(
-              nationality
-            )
-          : "",
+      ),
 
-      birthDeath:
-        artist
-          ? cleanText(
-              birthDeath
-            )
-          : "",
+    created:
+      cleanText(
+        created
+      ),
 
-      created:
-        cleanText(
-          created
-        ),
+    nationality:
+      artist
+        ? cleanText(
+            nationality
+          )
+        : "",
 
-      medium:
-        cleanText(
-          medium
-        ),
+    birthDeath:
+      artist
+        ? cleanText(
+            birthDeath
+          )
+        : "",
 
-      dimensions:
-        cleanText(
-          dimensions
-        ),
+    viewStatus,
 
-      classification:
-        cleanText(
-          classification
-        ),
+    medium:
+      cleanText(
+        medium
+      ),
 
-      department:
-        cleanText(
-          department
-        ),
+    dimensions:
+      cleanText(
+        dimensions
+      ),
 
-      objectNumber:
-        cleanText(
-          objectNumber
-        ),
+    classification:
+      cleanText(
+        classification
+      ),
 
-      description:
-        cleanText(
-          description
-        ),
+    department:
+      cleanText(
+        department
+      ),
 
-      imageUrl:
-        extractImageUrl(
-          html
-        ),
-    };
-  }  
+    objectNumber:
+      cleanText(
+        objectNumber
+      ),
+
+    description:
+      cleanText(
+        description
+      ),
+
+    imageUrl,
+  };
+}
 
 /* =========================================================
    CREATE SINGLE ARTWORK GUIDE
