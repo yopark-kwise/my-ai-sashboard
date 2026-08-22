@@ -59,6 +59,7 @@ origin  https://github.com/yopark-kwise/my-ai-sashboard.git (push)
 Local folder: young-ai-dashboard
 GitHub repository: my-ai-sashboard
 
+command: tree src /F
 young-ai-dashboard/
 │
 ├── .env.local                  ← OpenAI API key (created)

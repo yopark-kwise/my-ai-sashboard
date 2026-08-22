@@ -512,6 +512,13 @@ export default function TourPage() {
     setGeneratingTour(true);
 
     try {
+      const storyArtworks =
+        tour.artworks.filter(
+          (artwork) =>
+            artwork.viewStatus?.trim().toLowerCase() !==
+            "not on view"
+        );
+
       const response = await fetch(
         "/api/ncma/tour-activity",
         {
@@ -1141,7 +1148,13 @@ export default function TourPage() {
 
                   <ol className="list-decimal space-y-1 pl-6">
 
-                    {tour.artworks.map((artwork) => (
+                    {tour.artworks
+                      .filter(
+                        (artwork) =>
+                          artwork.viewStatus?.trim().toLowerCase() !==
+                          "not on view"
+                      )
+                      .map((artwork) => (
 
                       <li
                         key={artwork.id}
@@ -1285,7 +1298,19 @@ export default function TourPage() {
 
                 <div className="space-y-6">
 
-                  {tour.tourActivity.artworks.map(
+                  {tour.tourActivity.artworks
+                    .filter((activity) => {
+                      const artwork = tour.artworks.find(
+                        (artwork) =>
+                          artwork.id === activity.artworkId
+                      );
+
+                      return (
+                        artwork?.viewStatus?.trim().toLowerCase() !==
+                        "not on view"
+                      );
+                    })
+                    .map(
                     (artwork, index) => (
 
                       <div
