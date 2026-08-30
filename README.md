@@ -123,3 +123,10 @@ pdf-parse
     │
     ▼
 Extracted text
+
+Get-ChildItem src/app/api,src/app/ncma-studio,src/app/components/ncmaStudio -Recurse -Include *.tsx,*.ts -ErrorAction SilentlyContinue |
+  Select-String -Pattern "Generate Tour Activity" |
+  ForEach-Object { "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
+
+src/app/ncma-studio/[tourId]/page.tsx
+→ Popup, artwork-by-artwork selection, Add to Tour Cart / Skip, optional prompt, selected-artwork
