@@ -48,10 +48,21 @@ const STORAGE_KEY = "dailyWorkStudio";
 
 type SavedData = {
   todo: string;
+
   onDemand: WorkLink[];
+  deployment: WorkLink[];
+  learnActivity: WorkLink[];
+
   currentTasks: Record<CurrentTask, WorkLink[]>;
   weeks: Record<Week, WorkLink[]>;
   days: Record<Day, WorkLink[]>;
+
+  /*
+   * NOTES
+   */
+  currentTaskNotes: Record<CurrentTask, string>;
+  weekNotes: Record<Week, string>;
+  dayNotes: Record<Day, string>;
 };
 
 function createEmptyData(): SavedData {
@@ -59,6 +70,8 @@ function createEmptyData(): SavedData {
     todo: "",
 
     onDemand: [],
+    deployment: [],
+    learnActivity: [],
 
     currentTasks: {
       UCM: [],
@@ -80,14 +93,35 @@ function createEmptyData(): SavedData {
       Thursday: [],
       Friday: [],
     },
+
+    /*
+     * NOTES
+     */
+    currentTaskNotes: {
+      UCM: "",
+      "IM Task": "",
+      HFPLUG: "",
+    },
+
+    weekNotes: {
+      "Week 1": "",
+      "Week 2": "",
+      "Week 3": "",
+      "Week 4": "",
+    },
+
+    dayNotes: {
+      Monday: "",
+      Tuesday: "",
+      Wednesday: "",
+      Thursday: "",
+      Friday: "",
+    },
   };
 }
 
 function isWindowsPath(value: string): boolean {
-  return (
-    /^[A-Za-z]:[\\/]/.test(value) ||
-    /^\\\\/.test(value)
-  );
+  return /^[A-Za-z]:[\\/]/.test(value) || /^\\\\/.test(value);
 }
 
 function isWebUrl(value: string): boolean {
@@ -105,12 +139,26 @@ function isWebUrl(value: string): boolean {
 
 type EditingType =
   | "onDemand"
+  | "deployment"
+  | "learnActivity"
   | "currentTask"
   | "week"
   | "day";
 
 type EditingName =
   | "On Demand"
+  | "Deployment"
+  | "Learn Activity"
+  | CurrentTask
+  | Week
+  | Day;
+
+type NotesType =
+  | "currentTask"
+  | "week"
+  | "day";
+
+type NotesName =
   | CurrentTask
   | Week
   | Day;
@@ -146,10 +194,28 @@ export default function DailyWorkStudioPage() {
   const [openingId, setOpeningId] =
     useState<string | null>(null);
 
+  /*
+   * TO-DO EDITOR
+   */
   const [editingTodo, setEditingTodo] =
     useState(false);
 
   const [todoDraft, setTodoDraft] =
+    useState("");
+
+  /*
+   * NOTES EDITOR
+   */
+  const [editingNotes, setEditingNotes] =
+    useState(false);
+
+  const [editingNotesType, setEditingNotesType] =
+    useState<NotesType | null>(null);
+
+  const [editingNotesName, setEditingNotesName] =
+    useState<NotesName | null>(null);
+
+  const [notesDraft, setNotesDraft] =
     useState("");
 
   /*
@@ -166,38 +232,54 @@ export default function DailyWorkStudioPage() {
         if (parsed) {
           const emptyData = createEmptyData();
 
-          if (
-            typeof parsed.todo === "string"
-          ) {
+          /*
+           * TO-DO
+           */
+          if (typeof parsed.todo === "string") {
             emptyData.todo = parsed.todo;
           }
 
-          if (
-            Array.isArray(parsed.onDemand)
-          ) {
-            emptyData.onDemand =
-              parsed.onDemand;
+          /*
+           * ON DEMAND
+           */
+          if (Array.isArray(parsed.onDemand)) {
+            emptyData.onDemand = parsed.onDemand;
           }
 
+          /*
+           * DEPLOYMENT
+           */
+          if (Array.isArray(parsed.deployment)) {
+            emptyData.deployment = parsed.deployment;
+          }
+
+          /*
+           * LEARN ACTIVITY
+           */
+          if (Array.isArray(parsed.learnActivity)) {
+            emptyData.learnActivity =
+              parsed.learnActivity;
+          }
+
+          /*
+           * CURRENT TASK
+           */
           if (parsed.currentTasks) {
-            CURRENT_TASKS.forEach(
-              (task) => {
-                if (
-                  Array.isArray(
-                    parsed.currentTasks[task]
-                  )
-                ) {
-                  emptyData.currentTasks[
-                    task
-                  ] =
-                    parsed.currentTasks[
-                      task
-                    ];
-                }
+            CURRENT_TASKS.forEach((task) => {
+              if (
+                Array.isArray(
+                  parsed.currentTasks[task]
+                )
+              ) {
+                emptyData.currentTasks[task] =
+                  parsed.currentTasks[task];
               }
-            );
+            });
           }
 
+          /*
+           * WEEK
+           */
           if (parsed.weeks) {
             WEEKS.forEach((week) => {
               if (
@@ -211,6 +293,9 @@ export default function DailyWorkStudioPage() {
             });
           }
 
+          /*
+           * DAY
+           */
           if (parsed.days) {
             DAYS.forEach((day) => {
               if (
@@ -220,6 +305,57 @@ export default function DailyWorkStudioPage() {
               ) {
                 emptyData.days[day] =
                   parsed.days[day];
+              }
+            });
+          }
+
+          /*
+           * CURRENT TASK NOTES
+           *
+           * This is new.
+           *
+           * If old localStorage data does not
+           * contain notes, the notes simply
+           * remain empty.
+           */
+          if (parsed.currentTaskNotes) {
+            CURRENT_TASKS.forEach((task) => {
+              if (
+                typeof parsed.currentTaskNotes[task] ===
+                "string"
+              ) {
+                emptyData.currentTaskNotes[task] =
+                  parsed.currentTaskNotes[task];
+              }
+            });
+          }
+
+          /*
+           * WEEK NOTES
+           */
+          if (parsed.weekNotes) {
+            WEEKS.forEach((week) => {
+              if (
+                typeof parsed.weekNotes[week] ===
+                "string"
+              ) {
+                emptyData.weekNotes[week] =
+                  parsed.weekNotes[week];
+              }
+            });
+          }
+
+          /*
+           * DAY NOTES
+           */
+          if (parsed.dayNotes) {
+            DAYS.forEach((day) => {
+              if (
+                typeof parsed.dayNotes[day] ===
+                "string"
+              ) {
+                emptyData.dayNotes[day] =
+                  parsed.dayNotes[day];
               }
             });
           }
@@ -271,6 +407,116 @@ export default function DailyWorkStudioPage() {
   function closeTodoEditor() {
     setEditingTodo(false);
     setTodoDraft("");
+  }
+
+  /*
+   * NOTES
+   */
+  function getNotesValue(
+    type: NotesType,
+    name: NotesName
+  ): string {
+    if (type === "currentTask") {
+      return data.currentTaskNotes[
+        name as CurrentTask
+      ];
+    }
+
+    if (type === "week") {
+      return data.weekNotes[
+        name as Week
+      ];
+    }
+
+    return data.dayNotes[
+      name as Day
+    ];
+  }
+
+  function openNotesEditor(
+    type: NotesType,
+    name: NotesName
+  ) {
+    setEditingNotesType(type);
+    setEditingNotesName(name);
+    setNotesDraft(
+      getNotesValue(type, name)
+    );
+    setEditingNotes(true);
+  }
+
+  function saveNotes() {
+    if (
+      !editingNotesType ||
+      !editingNotesName
+    ) {
+      return;
+    }
+
+    const cleanNotes =
+      notesDraft.trim();
+
+    setData((current) => {
+      /*
+       * CURRENT TASK NOTES
+       */
+      if (
+        editingNotesType ===
+        "currentTask"
+      ) {
+        const task =
+          editingNotesName as CurrentTask;
+
+        return {
+          ...current,
+          currentTaskNotes: {
+            ...current.currentTaskNotes,
+            [task]: cleanNotes,
+          },
+        };
+      }
+
+      /*
+       * WEEK NOTES
+       */
+      if (
+        editingNotesType === "week"
+      ) {
+        const week =
+          editingNotesName as Week;
+
+        return {
+          ...current,
+          weekNotes: {
+            ...current.weekNotes,
+            [week]: cleanNotes,
+          },
+        };
+      }
+
+      /*
+       * DAY NOTES
+       */
+      const day =
+        editingNotesName as Day;
+
+      return {
+        ...current,
+        dayNotes: {
+          ...current.dayNotes,
+          [day]: cleanNotes,
+        },
+      };
+    });
+
+    closeNotesEditor();
+  }
+
+  function closeNotesEditor() {
+    setEditingNotes(false);
+    setEditingNotesType(null);
+    setEditingNotesName(null);
+    setNotesDraft("");
   }
 
   /*
@@ -369,9 +615,7 @@ export default function DailyWorkStudioPage() {
       /*
        * ON DEMAND
        */
-      if (
-        editingType === "onDemand"
-      ) {
+      if (editingType === "onDemand") {
         return {
           ...current,
 
@@ -388,6 +632,59 @@ export default function DailyWorkStudioPage() {
               )
             : [
                 ...current.onDemand,
+                newLink,
+              ],
+        };
+      }
+
+      /*
+       * DEPLOYMENT
+       */
+      if (editingType === "deployment") {
+        return {
+          ...current,
+
+          deployment: editingLinkId
+            ? current.deployment.map(
+                (link) =>
+                  link.id === editingLinkId
+                    ? {
+                        ...link,
+                        title: cleanTitle,
+                        url: cleanUrl,
+                      }
+                    : link
+              )
+            : [
+                ...current.deployment,
+                newLink,
+              ],
+        };
+      }
+
+      /*
+       * LEARN ACTIVITY
+       */
+      if (
+        editingType ===
+        "learnActivity"
+      ) {
+        return {
+          ...current,
+
+          learnActivity: editingLinkId
+            ? current.learnActivity.map(
+                (link) =>
+                  link.id === editingLinkId
+                    ? {
+                        ...link,
+                        title: cleanTitle,
+                        url: cleanUrl,
+                      }
+                    : link
+              )
+            : [
+                ...current.learnActivity,
                 newLink,
               ],
         };
@@ -414,11 +711,14 @@ export default function DailyWorkStudioPage() {
             [task]: editingLinkId
               ? links.map(
                   (link) =>
-                    link.id === editingLinkId
+                    link.id ===
+                    editingLinkId
                       ? {
                           ...link,
-                          title: cleanTitle,
-                          url: cleanUrl,
+                          title:
+                            cleanTitle,
+                          url:
+                            cleanUrl,
                         }
                       : link
                 )
@@ -433,9 +733,7 @@ export default function DailyWorkStudioPage() {
       /*
        * WEEK
        */
-      if (
-        editingType === "week"
-      ) {
+      if (editingType === "week") {
         const week =
           editingName as Week;
 
@@ -451,11 +749,14 @@ export default function DailyWorkStudioPage() {
             [week]: editingLinkId
               ? links.map(
                   (link) =>
-                    link.id === editingLinkId
+                    link.id ===
+                    editingLinkId
                       ? {
                           ...link,
-                          title: cleanTitle,
-                          url: cleanUrl,
+                          title:
+                            cleanTitle,
+                          url:
+                            cleanUrl,
                         }
                       : link
                 )
@@ -485,11 +786,14 @@ export default function DailyWorkStudioPage() {
           [day]: editingLinkId
             ? links.map(
                 (link) =>
-                  link.id === editingLinkId
+                  link.id ===
+                  editingLinkId
                     ? {
                         ...link,
-                        title: cleanTitle,
-                        url: cleanUrl,
+                        title:
+                          cleanTitle,
+                        url:
+                          cleanUrl,
                       }
                     : link
               )
@@ -507,11 +811,8 @@ export default function DailyWorkStudioPage() {
   /*
    * OPEN LINK
    */
-  async function openLink(
-    link: WorkLink
-  ) {
-    const value =
-      link.url.trim();
+  async function openLink(link: WorkLink) {
+    const value = link.url.trim();
 
     if (!value) {
       return;
@@ -525,21 +826,18 @@ export default function DailyWorkStudioPage() {
 
       try {
         const response =
-          await fetch(
-            "/api/explore",
-            {
-              method: "POST",
+          await fetch("/api/explore", {
+            method: "POST",
 
-              headers: {
-                "Content-Type":
-                  "application/json",
-              },
+            headers: {
+              "Content-Type":
+                "application/json",
+            },
 
-              body: JSON.stringify({
-                path: value,
-              }),
-            }
-          );
+            body: JSON.stringify({
+              path: value,
+            }),
+          });
 
         const result =
           await response.json();
@@ -604,14 +902,44 @@ export default function DailyWorkStudioPage() {
       /*
        * ON DEMAND
        */
-      if (
-        type === "onDemand"
-      ) {
+      if (type === "onDemand") {
         return {
           ...current,
 
           onDemand:
             current.onDemand.filter(
+              (link) =>
+                link.id !== linkId
+            ),
+        };
+      }
+
+      /*
+       * DEPLOYMENT
+       */
+      if (type === "deployment") {
+        return {
+          ...current,
+
+          deployment:
+            current.deployment.filter(
+              (link) =>
+                link.id !== linkId
+            ),
+        };
+      }
+
+      /*
+       * LEARN ACTIVITY
+       */
+      if (
+        type === "learnActivity"
+      ) {
+        return {
+          ...current,
+
+          learnActivity:
+            current.learnActivity.filter(
               (link) =>
                 link.id !== linkId
             ),
@@ -647,9 +975,7 @@ export default function DailyWorkStudioPage() {
       /*
        * WEEK
        */
-      if (
-        type === "week"
-      ) {
+      if (type === "week") {
         const week =
           name as Week;
 
@@ -774,6 +1100,56 @@ export default function DailyWorkStudioPage() {
     );
   }
 
+  /*
+   * RENDER NOTES
+   *
+   * Notes are separate from links.
+   *
+   * This is why:
+   *
+   * UCM
+   *   Notes
+   *   UCM Design ↗
+   *
+   * and the To-Do stays completely separate.
+   */
+  function renderNotes(
+    type: NotesType,
+    name: NotesName
+  ) {
+    const notes =
+      getNotesValue(type, name);
+
+    return (
+      <div className="mb-6 rounded-xl border bg-white p-6 shadow-sm">
+        <div className="mb-4 flex items-center justify-between">
+          <h4 className="text-lg font-bold text-gray-900">
+            Notes
+          </h4>
+
+          <button
+            type="button"
+            onClick={() =>
+              openNotesEditor(
+                type,
+                name
+              )
+            }
+            className="text-sm text-gray-500 hover:text-gray-900"
+          >
+            Edit
+          </button>
+        </div>
+
+        <p className="whitespace-pre-wrap text-gray-600">
+          {notes.trim()
+            ? notes
+            : "No notes yet."}
+        </p>
+      </div>
+    );
+  }
+
   const currentTaskLinks =
     selectedCurrentTask
       ? data.currentTasks[
@@ -796,7 +1172,6 @@ export default function DailyWorkStudioPage() {
       <div className="mx-auto max-w-5xl px-6 py-8">
 
         {/* HEADER */}
-
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">
             Daily Work Studio
@@ -809,10 +1184,8 @@ export default function DailyWorkStudioPage() {
         </div>
 
         {/* TO-DO */}
-
         <section className="mb-8">
           <div className="rounded-xl border bg-white p-6 shadow-sm">
-
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-xl font-bold text-gray-900">
                 To-Do
@@ -832,7 +1205,6 @@ export default function DailyWorkStudioPage() {
                 ? data.todo
                 : "No notes yet."}
             </p>
-
           </div>
         </section>
 
@@ -845,7 +1217,6 @@ export default function DailyWorkStudioPage() {
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
 
             {/* ON DEMAND */}
-
             <div>
               <h2 className="mb-4 text-xl font-bold text-gray-900">
                 On Demand
@@ -861,7 +1232,6 @@ export default function DailyWorkStudioPage() {
             </div>
 
             {/* CURRENT TASK */}
-
             <div>
               <h2 className="mb-4 text-xl font-bold text-gray-900">
                 Current Task
@@ -875,13 +1245,15 @@ export default function DailyWorkStudioPage() {
                       type="button"
                       onClick={() =>
                         setSelectedCurrentTask(
-                          selectedCurrentTask === task
+                          selectedCurrentTask ===
+                            task
                             ? null
                             : task
                         )
                       }
                       className={
-                        selectedCurrentTask === task
+                        selectedCurrentTask ===
+                        task
                           ? "rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white"
                           : "rounded-lg border bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
                       }
@@ -894,7 +1266,6 @@ export default function DailyWorkStudioPage() {
 
               {selectedCurrentTask && (
                 <div className="mt-6 rounded-xl border bg-white p-6 shadow-sm">
-
                   <div className="mb-5 flex items-center justify-between">
                     <h3 className="text-lg font-bold text-gray-900">
                       {selectedCurrentTask}
@@ -903,7 +1274,9 @@ export default function DailyWorkStudioPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        setSelectedCurrentTask(null)
+                        setSelectedCurrentTask(
+                          null
+                        )
                       }
                       className="text-sm text-gray-500 hover:text-gray-900"
                     >
@@ -911,6 +1284,13 @@ export default function DailyWorkStudioPage() {
                     </button>
                   </div>
 
+                  {/* CURRENT TASK NOTES */}
+                  {renderNotes(
+                    "currentTask",
+                    selectedCurrentTask
+                  )}
+
+                  {/* CURRENT TASK LINKS */}
                   {renderLinks(
                     "currentTask",
                     selectedCurrentTask,
@@ -924,14 +1304,13 @@ export default function DailyWorkStudioPage() {
 
         {/* =====================================================
             ROW 2
-            SPRINT WEEK | DAY
+            SPRINT WEEK | WORK DAY
             ===================================================== */}
 
-        <section>
+        <section className="mb-8">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
 
             {/* SPRINT WEEK */}
-
             <div>
               <h2 className="mb-4 text-xl font-bold text-gray-900">
                 Sprint Week
@@ -945,13 +1324,15 @@ export default function DailyWorkStudioPage() {
                       type="button"
                       onClick={() =>
                         setSelectedWeek(
-                          selectedWeek === week
+                          selectedWeek ===
+                            week
                             ? null
                             : week
                         )
                       }
                       className={
-                        selectedWeek === week
+                        selectedWeek ===
+                        week
                           ? "rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white"
                           : "rounded-lg border bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
                       }
@@ -964,7 +1345,6 @@ export default function DailyWorkStudioPage() {
 
               {selectedWeek && (
                 <div className="mt-6 rounded-xl border bg-white p-6 shadow-sm">
-
                   <div className="mb-5 flex items-center justify-between">
                     <h3 className="text-lg font-bold text-gray-900">
                       {selectedWeek}
@@ -973,7 +1353,9 @@ export default function DailyWorkStudioPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        setSelectedWeek(null)
+                        setSelectedWeek(
+                          null
+                        )
                       }
                       className="text-sm text-gray-500 hover:text-gray-900"
                     >
@@ -981,6 +1363,13 @@ export default function DailyWorkStudioPage() {
                     </button>
                   </div>
 
+                  {/* WEEK NOTES */}
+                  {renderNotes(
+                    "week",
+                    selectedWeek
+                  )}
+
+                  {/* WEEK LINKS */}
                   {renderLinks(
                     "week",
                     selectedWeek,
@@ -991,7 +1380,6 @@ export default function DailyWorkStudioPage() {
             </div>
 
             {/* WORK DAY */}
-
             <div>
               <h2 className="mb-4 text-xl font-bold text-gray-900">
                 Work Day
@@ -1005,13 +1393,15 @@ export default function DailyWorkStudioPage() {
                       type="button"
                       onClick={() =>
                         setSelectedDay(
-                          selectedDay === day
+                          selectedDay ===
+                            day
                             ? null
                             : day
                         )
                       }
                       className={
-                        selectedDay === day
+                        selectedDay ===
+                        day
                           ? "rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white"
                           : "rounded-lg border bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
                       }
@@ -1024,7 +1414,6 @@ export default function DailyWorkStudioPage() {
 
               {selectedDay && (
                 <div className="mt-6 rounded-xl border bg-white p-6 shadow-sm">
-
                   <div className="mb-5 flex items-center justify-between">
                     <h3 className="text-lg font-bold text-gray-900">
                       {selectedDay}
@@ -1033,7 +1422,9 @@ export default function DailyWorkStudioPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        setSelectedDay(null)
+                        setSelectedDay(
+                          null
+                        )
                       }
                       className="text-sm text-gray-500 hover:text-gray-900"
                     >
@@ -1041,6 +1432,13 @@ export default function DailyWorkStudioPage() {
                     </button>
                   </div>
 
+                  {/* DAY NOTES */}
+                  {renderNotes(
+                    "day",
+                    selectedDay
+                  )}
+
+                  {/* DAY LINKS */}
                   {renderLinks(
                     "day",
                     selectedDay,
@@ -1049,7 +1447,46 @@ export default function DailyWorkStudioPage() {
                 </div>
               )}
             </div>
+          </div>
+        </section>
 
+        {/* =====================================================
+            ROW 3
+            DEPLOYMENT | LEARN ACTIVITY
+            ===================================================== */}
+
+        <section>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+
+            {/* DEPLOYMENT */}
+            <div>
+              <h2 className="mb-4 text-xl font-bold text-gray-900">
+                Deployment
+              </h2>
+
+              <div className="rounded-xl border bg-white p-6 shadow-sm">
+                {renderLinks(
+                  "deployment",
+                  "Deployment",
+                  data.deployment
+                )}
+              </div>
+            </div>
+
+            {/* LEARN ACTIVITY */}
+            <div>
+              <h2 className="mb-4 text-xl font-bold text-gray-900">
+                Learn Activity
+              </h2>
+
+              <div className="rounded-xl border bg-white p-6 shadow-sm">
+                {renderLinks(
+                  "learnActivity",
+                  "Learn Activity",
+                  data.learnActivity
+                )}
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -1060,11 +1497,9 @@ export default function DailyWorkStudioPage() {
 
       {editingTodo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-
           <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl">
 
             <div className="flex items-center justify-between border-b px-6 py-4">
-
               <div>
                 <h2 className="text-xl font-bold text-gray-900">
                   Edit To-Do
@@ -1086,7 +1521,6 @@ export default function DailyWorkStudioPage() {
             </div>
 
             <div className="px-6 py-6">
-
               <textarea
                 value={todoDraft}
                 onChange={(event) =>
@@ -1101,7 +1535,6 @@ export default function DailyWorkStudioPage() {
               />
 
               <div className="mt-5 flex justify-end gap-3 border-t pt-5">
-
                 <button
                   type="button"
                   onClick={closeTodoEditor}
@@ -1117,12 +1550,78 @@ export default function DailyWorkStudioPage() {
                 >
                   Save
                 </button>
-
               </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* =====================================================
+          NOTES EDITOR
+          ===================================================== */}
+
+      {editingNotes &&
+        editingNotesType &&
+        editingNotesName && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl">
+
+              <div className="flex items-center justify-between border-b px-6 py-4">
+                <div>
+                  <h2 className="text-xl font-bold text-gray-900">
+                    Edit Notes
+                  </h2>
+
+                  <p className="mt-1 text-sm text-gray-500">
+                    {editingNotesName}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={closeNotesEditor}
+                  className="text-2xl text-gray-400 hover:text-gray-900"
+                  aria-label="Close"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="px-6 py-6">
+                <textarea
+                  value={notesDraft}
+                  onChange={(event) =>
+                    setNotesDraft(
+                      event.target.value
+                    )
+                  }
+                  placeholder={`Enter your ${editingNotesName} notes...`}
+                  rows={8}
+                  className="w-full resize-y rounded-lg border px-3 py-2 outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
+                  autoFocus
+                />
+
+                <div className="mt-5 flex justify-end gap-3 border-t pt-5">
+                  <button
+                    type="button"
+                    onClick={closeNotesEditor}
+                    className="rounded-lg border px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={saveNotes}
+                    className="rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-700"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
       {/* =====================================================
           LINK EDITOR
@@ -1131,11 +1630,9 @@ export default function DailyWorkStudioPage() {
       {editingType &&
         editingName && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-
             <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl">
 
               <div className="flex items-center justify-between border-b px-6 py-4">
-
                 <div>
                   <h2 className="text-xl font-bold text-gray-900">
                     {editingLinkId
@@ -1200,7 +1697,9 @@ export default function DailyWorkStudioPage() {
                         saveLink();
                       }
                     }}
-                    placeholder="https://... or C:\Users\... or \\server\..."
+                    placeholder={
+                      "https://... or C:\\Users\\... or \\\\server\\..."
+                    }
                     className="w-full rounded-lg border px-3 py-2 outline-none focus:border-gray-500 focus:ring-1 focus:ring-gray-500"
                   />
 
@@ -1211,7 +1710,6 @@ export default function DailyWorkStudioPage() {
                 </div>
 
                 <div className="flex justify-end gap-3 border-t pt-5">
-
                   <button
                     type="button"
                     onClick={closeEditor}
@@ -1229,8 +1727,8 @@ export default function DailyWorkStudioPage() {
                       ? "Save Changes"
                       : "Add Link"}
                   </button>
-
                 </div>
+
               </div>
             </div>
           </div>
