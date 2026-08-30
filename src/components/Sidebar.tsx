@@ -1,4 +1,4 @@
-export default function Sidebar() {
+﻿export default function Sidebar() {
   return (
     <aside className="w-64 bg-gray-900 text-white min-h-screen p-5">
       <h1 className="text-xl font-bold mb-8">
@@ -29,6 +29,13 @@ export default function Sidebar() {
           className="block hover:bg-gray-700 p-2 rounded"
         >
           NCMA Studio
+        </a>
+
+        <a
+          href="/daily-work-studio"
+          className="block hover:bg-gray-700 p-2 rounded"
+        >
+          Daily Work Studio
         </a>
 
         <a className="block hover:bg-gray-700 p-2 rounded">
