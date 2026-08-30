@@ -4,6 +4,7 @@ type Artwork = {
   artist?: string;
   ncmaLink?: string;
   keyIdeas?: string;
+  labelText?: string;
 };
 
 type Tour = {
@@ -46,21 +47,6 @@ function createTourActivity(
     tour.name ||
     "NCMA Museum Tour";
 
-  const duration =
-    tour.duration || 50;
-
-  const minutesPerArtwork =
-    Math.max(
-      3,
-      Math.floor(
-        duration /
-          Math.max(
-            artworks.length,
-            1
-          )
-      )
-    );
-
   /* =======================================================
      INDIVIDUAL ARTWORK ACTIVITIES
      ======================================================= */
@@ -86,12 +72,10 @@ function createTourActivity(
           artist,
 
           introduction:
+            artwork.labelText ||
             artwork.keyIdeas ||
-            `Give visitors ${minutesPerArtwork} minutes to look carefully at "${artworkTitle}". ` +
-            `Begin by asking what they notice before providing additional information. ` +
-            `Encourage visitors to describe specific visual details such as pose, gesture, ` +
-            `facial expression, objects, color, texture, composition, or space.`,
-
+            "No label text or key ideas are available for this artwork.",
+                
           discussionQuestions: [
             `What do you notice first when you look at "${artworkTitle}"?`,
 
@@ -148,15 +132,6 @@ function createTourActivity(
    *
    * There is NO "." before the number.
    */
-
-  const artworkNames = artworks.map(
-    (artwork) =>
-      `${artwork.title || "Unknown artwork"}${
-        artwork.artist
-          ? ` — ${artwork.artist}`
-          : ""
-      }`
-  );
 
   return {
     title:

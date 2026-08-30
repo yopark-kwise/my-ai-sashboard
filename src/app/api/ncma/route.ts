@@ -15,6 +15,8 @@ type NCMAData = {
   department: string;
   objectNumber: string;
   description: string;
+  keyIdeas: string;
+  labelText: string;
   imageUrl: string;
 };
 
@@ -1008,9 +1010,17 @@ function isValidArtist(
     /*
     * DESCRIPTION / LABEL TEXT
     */
-    const description =
-      getField("labelTextField");
+    const labelTextMatch = html.match(
+      /<span[^>]*class=["'][^"']*labelTextField[^"']*["'][^>]*>[\s\S]*?<span[^>]*class=["'][^"']*toggleContent[^"']*["'][^>]*>([\s\S]*?)<\/span>/i
+    );
 
+    const labelText = labelTextMatch?.[1]
+      ? cleanText(labelTextMatch[1])
+      : "";
+/*
+    console.log("HAS labelTextField:", html.includes("labelTextField"));
+    console.log("labelText:", labelText);
+*/
     /*
     * IMAGE
     *
@@ -1124,7 +1134,9 @@ function isValidArtist(
       classification: cleanText(classification),
       department: "",
       objectNumber: cleanText(objectNumber),
-      description: cleanText(description),
+      description: cleanText(labelText),
+      labelText: cleanText(labelText),
+      keyIdeas: "",
       imageUrl,
     };
   }
@@ -1361,7 +1373,7 @@ function extractNCMAData(
    * =========================================================
    */
 
-  let description = "";
+  let keyIdeas = "";
 
   const keyIdeasMatch =
     artworkSection.match(
@@ -1372,16 +1384,16 @@ function extractNCMAData(
     keyIdeasMatch &&
     keyIdeasMatch[1]
   ) {
-    description =
+    keyIdeas =
       stripHtml(
         keyIdeasMatch[1]
       );
 
     if (
-      description.length > 4000
+      keyIdeas.length > 4000
     ) {
-      description =
-        description.substring(
+      keyIdeas =
+        keyIdeas.substring(
           0,
           4000
         );
@@ -1394,21 +1406,21 @@ function extractNCMAData(
    * =========================================================
    *
    * Prevent navigation text from becoming
-   * the artwork description.
+   * the artwork key ideas.
    */
 
   if (
     /Exhibitions\s+Spaces\s+Park/i.test(
-      description
+      keyIdeas
     ) ||
     /Programs\s+Upcoming\s+Events/i.test(
-      description
+      keyIdeas
     ) ||
     /Lesson Plans\s+All Lesson Plans/i.test(
-      description
+      keyIdeas
     )
   ) {
-    description = "";
+    keyIdeas = "";
   }
 
   /*
@@ -1499,10 +1511,9 @@ function extractNCMAData(
         objectNumber
       ),
 
-    description:
-      cleanText(
-        description
-      ),
+    description: cleanText(keyIdeas),
+    keyIdeas: cleanText(keyIdeas),
+    labelText: "",
 
     imageUrl,
   };

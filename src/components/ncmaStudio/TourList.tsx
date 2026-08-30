@@ -7,6 +7,7 @@ type Artwork = {
   title?: string;
   artist?: string;
   ncmaLink?: string;
+  description?: string;
 };
 
 type Tour = {

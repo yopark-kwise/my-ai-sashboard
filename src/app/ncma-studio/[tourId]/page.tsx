@@ -17,6 +17,7 @@ type Artwork = {
   viewStatus?: string;
   ncmaLink?: string;
   keyIdeas?: string;
+  labelText?: string;
   imageUrl?: string;
 };
 
@@ -349,7 +350,8 @@ export default function TourPage() {
         title: result.ncma.title || "",
         artist: result.ncma.artist || "",
         ncmaLink: link,
-        keyIdeas: result.ncma.description || "",
+        labelText: result.ncma.labelText || "",
+        keyIdeas: result.ncma.keyIdeas || "",
         imageUrl: result.ncma.imageUrl || "",
         nationality: result.ncma.nationality || "",
         birthDeath: result.ncma.birthDeath || "",
@@ -538,7 +540,7 @@ export default function TourPage() {
               duration:
                 tour.duration,
               artworks:
-                tour.artworks,
+                storyArtworks,
             },
           }),
         }
