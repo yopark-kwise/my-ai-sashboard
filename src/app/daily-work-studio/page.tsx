@@ -5,10 +5,12 @@ import { useEffect, useState } from "react";
 type CurrentTask = "UCM" | "IM Task" | "HFPLUG";
 
 type Week =
+  | "Pre"
   | "Week 1"
   | "Week 2"
   | "Week 3"
-  | "Week 4";
+  | "Week 4"
+  | "Post";
 
 type Day =
   | "Monday"
@@ -30,10 +32,12 @@ const CURRENT_TASKS: CurrentTask[] = [
 ];
 
 const WEEKS: Week[] = [
+  "Pre",
   "Week 1",
   "Week 2",
   "Week 3",
   "Week 4",
+  "Post",
 ];
 
 const DAYS: Day[] = [
@@ -80,10 +84,12 @@ function createEmptyData(): SavedData {
     },
 
     weeks: {
+      "Pre": [],
       "Week 1": [],
       "Week 2": [],
       "Week 3": [],
       "Week 4": [],
+      "Post": [],
     },
 
     days: {
@@ -104,10 +110,12 @@ function createEmptyData(): SavedData {
     },
 
     weekNotes: {
+      "Pre": "",
       "Week 1": "",
       "Week 2": "",
       "Week 3": "",
       "Week 4": "",
+      "Post": "",
     },
 
     dayNotes: {
@@ -1210,100 +1218,6 @@ export default function DailyWorkStudioPage() {
 
         {/* =====================================================
             ROW 1
-            ON DEMAND | CURRENT TASK
-            ===================================================== */}
-
-        <section className="mb-8">
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-
-            {/* ON DEMAND */}
-            <div>
-              <h2 className="mb-4 text-xl font-bold text-gray-900">
-                On Demand
-              </h2>
-
-              <div className="rounded-xl border bg-white p-6 shadow-sm">
-                {renderLinks(
-                  "onDemand",
-                  "On Demand",
-                  data.onDemand
-                )}
-              </div>
-            </div>
-
-            {/* CURRENT TASK */}
-            <div>
-              <h2 className="mb-4 text-xl font-bold text-gray-900">
-                Current Task
-              </h2>
-
-              <div className="flex flex-wrap gap-2">
-                {CURRENT_TASKS.map(
-                  (task) => (
-                    <button
-                      key={task}
-                      type="button"
-                      onClick={() =>
-                        setSelectedCurrentTask(
-                          selectedCurrentTask ===
-                            task
-                            ? null
-                            : task
-                        )
-                      }
-                      className={
-                        selectedCurrentTask ===
-                        task
-                          ? "rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white"
-                          : "rounded-lg border bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
-                      }
-                    >
-                      {task}
-                    </button>
-                  )
-                )}
-              </div>
-
-              {selectedCurrentTask && (
-                <div className="mt-6 rounded-xl border bg-white p-6 shadow-sm">
-                  <div className="mb-5 flex items-center justify-between">
-                    <h3 className="text-lg font-bold text-gray-900">
-                      {selectedCurrentTask}
-                    </h3>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedCurrentTask(
-                          null
-                        )
-                      }
-                      className="text-sm text-gray-500 hover:text-gray-900"
-                    >
-                      Back
-                    </button>
-                  </div>
-
-                  {/* CURRENT TASK NOTES */}
-                  {renderNotes(
-                    "currentTask",
-                    selectedCurrentTask
-                  )}
-
-                  {/* CURRENT TASK LINKS */}
-                  {renderLinks(
-                    "currentTask",
-                    selectedCurrentTask,
-                    currentTaskLinks
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* =====================================================
-            ROW 2
             SPRINT WEEK | WORK DAY
             ===================================================== */}
 
@@ -1449,6 +1363,101 @@ export default function DailyWorkStudioPage() {
             </div>
           </div>
         </section>
+
+        {/* =====================================================
+            ROW 2
+            ON DEMAND | CURRENT TASK
+            ===================================================== */}
+
+        <section className="mb-8">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+
+            {/* ON DEMAND */}
+            <div>
+              <h2 className="mb-4 text-xl font-bold text-gray-900">
+                On Demand
+              </h2>
+
+              <div className="rounded-xl border bg-white p-6 shadow-sm">
+                {renderLinks(
+                  "onDemand",
+                  "On Demand",
+                  data.onDemand
+                )}
+              </div>
+            </div>
+
+            {/* CURRENT TASK */}
+            <div>
+              <h2 className="mb-4 text-xl font-bold text-gray-900">
+                Current Task
+              </h2>
+
+              <div className="flex flex-wrap gap-2">
+                {CURRENT_TASKS.map(
+                  (task) => (
+                    <button
+                      key={task}
+                      type="button"
+                      onClick={() =>
+                        setSelectedCurrentTask(
+                          selectedCurrentTask ===
+                            task
+                            ? null
+                            : task
+                        )
+                      }
+                      className={
+                        selectedCurrentTask ===
+                        task
+                          ? "rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white"
+                          : "rounded-lg border bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
+                      }
+                    >
+                      {task}
+                    </button>
+                  )
+                )}
+              </div>
+
+              {selectedCurrentTask && (
+                <div className="mt-6 rounded-xl border bg-white p-6 shadow-sm">
+                  <div className="mb-5 flex items-center justify-between">
+                    <h3 className="text-lg font-bold text-gray-900">
+                      {selectedCurrentTask}
+                    </h3>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedCurrentTask(
+                          null
+                        )
+                      }
+                      className="text-sm text-gray-500 hover:text-gray-900"
+                    >
+                      Back
+                    </button>
+                  </div>
+
+                  {/* CURRENT TASK NOTES */}
+                  {renderNotes(
+                    "currentTask",
+                    selectedCurrentTask
+                  )}
+
+                  {/* CURRENT TASK LINKS */}
+                  {renderLinks(
+                    "currentTask",
+                    selectedCurrentTask,
+                    currentTaskLinks
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
 
         {/* =====================================================
             ROW 3
